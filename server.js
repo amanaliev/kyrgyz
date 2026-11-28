@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
+import { attachQuiz } from './quiz.js';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -57,7 +58,13 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/health') { res.writeHead(200); return res.end('ok'); }
-  let p = url.pathname === '/' ? '/index.html' : url.pathname === '/operator' ? '/operator.html' : url.pathname;
+  const isQuizHost = /^creapark\./.test(req.headers.host || '');
+  let p = url.pathname;
+  if (isQuizHost && p === '/') p = '/quiz/index.html';
+  else if (p === '/quiz' || p === '/quiz/') p = '/quiz/index.html';
+  else if (p === '/host' || p === '/quiz/host') p = '/quiz/host.html';
+  else if (p === '/') p = '/index.html';
+  else if (p === '/operator') p = '/operator.html';
   const file = path.join(__dir, 'public', path.normalize(p).replace(/^(\.\.[/\\])+/, ''));
   if (!file.startsWith(path.join(__dir, 'public'))) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
@@ -68,7 +75,13 @@ const server = http.createServer((req, res) => {
 });
 
 // ---------- websocket hub ----------
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 1 << 20 });
+const wss = new WebSocketServer({ noServer: true, maxPayload: 1 << 20 });
+server.on('upgrade', (req, socket, head) => {
+  const p = new URL(req.url, 'http://x').pathname;
+  if (p === '/ws') wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
+  else if (p !== '/qws') socket.destroy();
+});
+attachQuiz(server, { dir: __dir, operatorKey: OPERATOR_KEY });
 function send(ws, obj) { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj)); }
 function broadcast(obj) {
   const msg = JSON.stringify(obj);

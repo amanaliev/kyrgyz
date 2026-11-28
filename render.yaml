@@ -9,6 +9,7 @@ services:
     healthCheckPath: /health
     domains:
       - translate.amanaliev.com
+      - creapark.amanaliev.com
     envVars:
       - key: OPERATOR_KEY
         generateValue: true
