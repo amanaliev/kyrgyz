@@ -18,7 +18,8 @@
    - `SONIOX_API_KEY` — soniox.com
    - `ELEVENLABS_API_KEY` — elevenlabs.io (нужен только для кыргызских спикеров)
    - `OPERATOR_KEY` — сгенерируется сам, посмотреть в Environment
-3. Открыть `https://<сервис>.onrender.com/operator`, ввести OPERATOR_KEY, нажать «Старт»
+3. DNS домена: CNAME `translate` → `<сервис>.onrender.com`. HTTPS Render выпустит сам
+4. Открыть `https://translate.amanaliev.com/operator`, ввести OPERATOR_KEY, нажать «Старт»
 
 Тариф Starter ($7/мес): на бесплатном сервис засыпает и рвет соединения
 

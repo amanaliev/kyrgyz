@@ -7,6 +7,8 @@ services:
     buildCommand: npm install
     startCommand: node server.js
     healthCheckPath: /health
+    domains:
+      - translate.amanaliev.com
     envVars:
       - key: OPERATOR_KEY
         generateValue: true
