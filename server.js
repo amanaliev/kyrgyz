@@ -368,6 +368,17 @@ const LAT2CYR = { 'ü': 'ү', 'Ü': 'Ү', 'ö': 'ө', 'Ö': 'Ө', 'ñ': 'ң', '�
 function fixMixedScript(text) {
   return text.replace(/\p{L}+/gu, w => /\p{Script=Cyrillic}/u.test(w) && /\p{Script=Latin}/u.test(w) ? w.replace(/\p{Script=Latin}/gu, ch => LAT2CYR[ch] || ch) : w);
 }
+// take the first complete {...} object, even if the model added a second one or text around it
+function firstJson(txt) {
+  const start = txt.indexOf('{'); if (start < 0) throw new Error('no json');
+  let depth = 0, inStr = false, esc = false;
+  for (let i = start; i < txt.length; i++) {
+    const c = txt[i];
+    if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+    if (c === '"') inStr = true; else if (c === '{') depth++; else if (c === '}' && --depth === 0) return JSON.parse(txt.slice(start, i + 1));
+  }
+  throw new Error('unterminated json');
+}
 async function translate(seg) {
   if (!ANTHROPIC_API_KEY) throw new Error('no ANTHROPIC_API_KEY');
   const idx = state.segs.indexOf(seg);
@@ -387,7 +398,7 @@ async function translate(seg) {
   cost.tok.cw += u.cache_creation_input_tokens || 0; cost.tok.cr += u.cache_read_input_tokens || 0;
   if (!r.ok) throw new Error(`anthropic ${r.status}: ${j.error?.message || ''}`);
   const txt = (j.content || []).map(c => c.text || '').join('');
-  const out = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1));
+  const out = firstJson(txt);
   if (['ru', 'en', 'ky'].includes(out.src)) seg.src = out.src;
   for (const l of ['ru', 'en', 'ky']) if (typeof out[l] === 'string') seg[l] = out[l].replace(/ё/g, 'е').replace(/Ё/g, 'Е');
   if (seg.ky) seg.ky = fixMixedScript(seg.ky);
