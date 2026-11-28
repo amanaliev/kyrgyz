@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ky">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ololo live котормо</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap&subset=cyrillic,cyrillic-ext" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <div class="live" id="live"><span class="dot"></span><span id="liveTxt">Туташууда…</span></div>
+  <div class="chips" role="group" aria-label="Котормо тили">
+    <button class="chip" data-l="ky" aria-pressed="false">Кыргызча</button>
+    <button class="chip" data-l="ru" aria-pressed="false">Русский</button>
+    <button class="chip" data-l="en" aria-pressed="false">English</button>
+  </div>
+</header>
+<main>
+  <div class="pane" id="top"><div class="lbl">Сахнада · оригинал</div><div id="topList"></div></div>
+  <div class="pane" id="bot" aria-live="polite"><div class="lbl" id="botLbl">Кыргызча</div><div id="botList"></div></div>
+</main>
+<button id="back">Түз эфирге ↓</button>
+<div id="qrbox"><div id="qr"></div>Телефондон окуу үчүн<br>QR скан кылыңыз</div>
+<footer>AI-котормо · каталар болушу мүмкүн</footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,235 @@
+// ololo live котормо — stage speech -> ASR -> Claude translation (ky/ru/en) -> WebSocket -> phones
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { WebSocketServer, WebSocket } from 'ws';
+
+const __dir = path.dirname(fileURLToPath(import.meta.url));
+const PORT = process.env.PORT || 3000;
+const OPERATOR_KEY = process.env.OPERATOR_KEY || '';
+const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || '';
+const ANTHROPIC_MODEL = process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5';
+const SONIOX_API_KEY = process.env.SONIOX_API_KEY || '';
+const SONIOX_MODEL = process.env.SONIOX_MODEL || 'stt-rt-v6';
+const ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY || '';
+const ELEVENLABS_MODEL = process.env.ELEVENLABS_MODEL || 'scribe_v2_realtime';
+
+if (!OPERATOR_KEY) console.warn('WARNING: OPERATOR_KEY is empty, operator page is open to anyone');
+
+// ---------- state ----------
+const state = {
+  segs: [],            // last 200 segments
+  partial: '',
+  glossary: '',
+  srcHint: 'auto',
+  engine: SONIOX_API_KEY ? 'soniox' : 'elevenlabs',
+};
+const viewers = new Set();
+let operator = null;
+let asr = null;
+
+// ---------- static ----------
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.svg': 'image/svg+xml' };
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://x');
+  if (url.pathname === '/health') { res.writeHead(200); return res.end('ok'); }
+  let p = url.pathname === '/' ? '/index.html' : url.pathname === '/operator' ? '/operator.html' : url.pathname;
+  const file = path.join(__dir, 'public', path.normalize(p).replace(/^(\.\.[/\\])+/, ''));
+  if (!file.startsWith(path.join(__dir, 'public'))) { res.writeHead(403); return res.end(); }
+  fs.readFile(file, (err, data) => {
+    if (err) { res.writeHead(404); return res.end('not found'); }
+    res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
+    res.end(data);
+  });
+});
+
+// ---------- websocket hub ----------
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 1 << 20 });
+function send(ws, obj) { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj)); }
+function broadcast(obj) {
+  const msg = JSON.stringify(obj);
+  for (const ws of viewers) if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount < 1 << 20) ws.send(msg);
+  if (operator) operator.readyState === WebSocket.OPEN && operator.send(msg);
+}
+function stats() {
+  if (operator) send(operator, { type: 'stats', viewers: viewers.size, engine: state.engine, asr: asr ? asr.status : 'off',
+    keys: { anthropic: !!ANTHROPIC_API_KEY, soniox: !!SONIOX_API_KEY, elevenlabs: !!ELEVENLABS_API_KEY } });
+}
+setInterval(stats, 3000);
+setInterval(() => { for (const ws of wss.clients) { if (ws.alive === false) { ws.terminate(); continue; } ws.alive = false; ws.ping(); } }, 25000);
+
+wss.on('connection', (ws, req) => {
+  ws.alive = true; ws.on('pong', () => { ws.alive = true; });
+  const url = new URL(req.url, 'http://x');
+  const isOp = url.searchParams.get('role') === 'operator';
+  if (isOp) {
+    if (OPERATOR_KEY && url.searchParams.get('key') !== OPERATOR_KEY) { send(ws, { type: 'error', error: 'bad_key' }); return ws.close(4001, 'bad key'); }
+    if (operator && operator !== ws) { send(operator, { type: 'error', error: 'replaced' }); operator.close(4002, 'replaced'); }
+    operator = ws;
+    send(ws, { type: 'init', segs: state.segs.slice(-80), partial: state.partial, glossary: state.glossary, srcHint: state.srcHint, engine: state.engine });
+    ws.on('message', (data, isBinary) => onOperator(data, isBinary));
+    ws.on('close', () => { if (operator === ws) { operator = null; stopAsr(); } });
+    stats();
+  } else {
+    viewers.add(ws);
+    send(ws, { type: 'init', segs: state.segs.slice(-80), partial: state.partial });
+    ws.on('message', () => {}); // viewers are read-only
+    ws.on('close', () => viewers.delete(ws));
+  }
+});
+
+function onOperator(data, isBinary) {
+  if (isBinary) { if (asr) asr.audio(data); return; }
+  let m; try { m = JSON.parse(data.toString()); } catch { return; }
+  if (m.type === 'config') {
+    if (typeof m.glossary === 'string') state.glossary = m.glossary.slice(0, 8000);
+    if (['auto', 'ru', 'en', 'ky'].includes(m.srcHint)) state.srcHint = m.srcHint;
+    if (['soniox', 'elevenlabs'].includes(m.engine)) state.engine = m.engine;
+  } else if (m.type === 'start') { startAsr(); }
+  else if (m.type === 'stop') { stopAsr(); }
+  else if (m.type === 'text' && typeof m.text === 'string') { commitSegment(m.text, state.srcHint === 'auto' ? '' : state.srcHint); }
+  else if (m.type === 'clear') { state.segs = []; state.partial = ''; broadcast({ type: 'clear' }); }
+  stats();
+}
+
+// ---------- partial throttle ----------
+let lastPartialAt = 0, partialTimer = null;
+function setPartial(text) {
+  state.partial = text.slice(-500);
+  const fire = () => { lastPartialAt = Date.now(); broadcast({ type: 'partial', text: state.partial }); };
+  clearTimeout(partialTimer);
+  if (Date.now() - lastPartialAt > 250) fire(); else partialTimer = setTimeout(fire, 250);
+}
+
+// ---------- ASR engines ----------
+function glossaryTerms() {
+  return state.glossary.split('\n').map(l => l.split('=')[0].trim()).filter(Boolean).slice(0, 200);
+}
+function stopAsr() { if (asr) { asr.close(); asr = null; } setPartial(''); }
+function startAsr() {
+  stopAsr();
+  asr = state.engine === 'elevenlabs' ? elevenAsr() : sonioxAsr(true);
+}
+
+function sonioxAsr(withContext) {
+  const a = { status: 'connecting', closed: false };
+  if (!SONIOX_API_KEY) { a.status = 'no SONIOX_API_KEY'; a.audio = () => {}; a.close = () => {}; return a; }
+  const ws = new WebSocket('wss://stt-rt.soniox.com/transcribe-websocket', { headers: { Authorization: `Bearer ${SONIOX_API_KEY}` } });
+  let finalBuf = '', langCount = {}, pending = [];
+  const hints = state.srcHint === 'auto' ? ['ru', 'en'] : state.srcHint === 'ky' ? ['ru', 'en'] : [state.srcHint, state.srcHint === 'ru' ? 'en' : 'ru'];
+  ws.on('open', () => {
+    const cfg = { api_key: SONIOX_API_KEY, model: SONIOX_MODEL, audio_format: 'pcm_s16le', sample_rate: 16000, num_channels: 1,
+      language_hints: hints, enable_language_identification: true, enable_endpoint_detection: true };
+    const terms = glossaryTerms();
+    if (withContext && terms.length) cfg.context = { terms };
+    ws.send(JSON.stringify(cfg));
+    a.status = 'listening';
+    for (const p of pending) ws.send(p); pending = [];
+  });
+  const flush = () => {
+    const text = finalBuf.trim(); finalBuf = '';
+    const lang = Object.entries(langCount).sort((x, y) => y[1] - x[1])[0]?.[0] || '';
+    langCount = {};
+    if (text) commitSegment(text, ['ru', 'en', 'ky'].includes(lang) ? lang : '');
+  };
+  ws.on('message', raw => {
+    let r; try { r = JSON.parse(raw.toString()); } catch { return; }
+    if (r.error_code) {
+      console.error('soniox error', r.error_code, r.error_message);
+      a.status = 'error ' + r.error_code + ': ' + (r.error_message || '');
+      if (withContext && r.error_code === 400 && !a.closed) { a.closed = true; ws.close(); asr = sonioxAsr(false); }
+      return;
+    }
+    let nonFinal = '', endpoint = false;
+    for (const t of r.tokens || []) {
+      if (t.text === '<end>' || t.text === '<fin>') { endpoint = true; continue; }
+      if (t.is_final) { finalBuf += t.text; if (t.language) langCount[t.language] = (langCount[t.language] || 0) + t.text.length; }
+      else nonFinal += t.text;
+    }
+    const long = finalBuf.length > 420 || (finalBuf.length > 220 && /[.!?…]\s*$/.test(finalBuf));
+    if (endpoint || long) flush();
+    setPartial((finalBuf + nonFinal).trim());
+    if (r.finished) a.status = 'finished';
+  });
+  ws.on('close', (code) => { if (!a.closed) { a.status = 'closed ' + code; flush(); } });
+  ws.on('error', e => { a.status = 'error ' + e.message; console.error('soniox ws', e.message); });
+  a.audio = buf => { if (ws.readyState === WebSocket.OPEN) ws.send(buf); else if (ws.readyState === WebSocket.CONNECTING && pending.length < 50) pending.push(buf); };
+  a.close = () => { a.closed = true; try { if (ws.readyState === WebSocket.OPEN) ws.send(''); setTimeout(() => ws.close(), 1500); } catch {} flush(); };
+  return a;
+}
+
+function elevenAsr() {
+  const a = { status: 'connecting', closed: false };
+  if (!ELEVENLABS_API_KEY) { a.status = 'no ELEVENLABS_API_KEY'; a.audio = () => {}; a.close = () => {}; return a; }
+  const q = new URLSearchParams({ model_id: ELEVENLABS_MODEL, audio_format: 'pcm_16000', commit_strategy: 'vad', include_language_detection: 'true' });
+  if (state.srcHint !== 'auto') q.set('language_code', state.srcHint);
+  const ws = new WebSocket('wss://api.elevenlabs.io/v1/speech-to-text/realtime?' + q, { headers: { 'xi-api-key': ELEVENLABS_API_KEY } });
+  let first = true, pending = [];
+  const sendAudio = buf => {
+    const msg = { message_type: 'input_audio_chunk', audio_base_64: Buffer.from(buf).toString('base64'), commit: false, sample_rate: 16000 };
+    if (first) { const t = glossaryTerms().join(', '); if (t) msg.previous_text = t.slice(0, 1000); first = false; }
+    ws.send(JSON.stringify(msg));
+  };
+  ws.on('open', () => { a.status = 'listening'; for (const p of pending) sendAudio(p); pending = []; });
+  ws.on('message', raw => {
+    let r; try { r = JSON.parse(raw.toString()); } catch { return; }
+    if (r.message_type === 'partial_transcript') setPartial(r.text || '');
+    else if (r.message_type === 'committed_transcript') { setPartial(''); commitSegment(r.text || '', state.srcHint === 'auto' ? '' : state.srcHint); }
+    else if (r.error) { a.status = r.message_type + ': ' + r.error; console.error('elevenlabs', r.message_type, r.error); }
+  });
+  ws.on('close', code => { if (!a.closed) a.status = 'closed ' + code; });
+  ws.on('error', e => { a.status = 'error ' + e.message; });
+  a.audio = buf => { if (ws.readyState === WebSocket.OPEN) sendAudio(buf); else if (ws.readyState === WebSocket.CONNECTING && pending.length < 50) pending.push(buf); };
+  a.close = () => { a.closed = true; try { ws.close(); } catch {} };
+  return a;
+}
+
+// ---------- segments + translation ----------
+let inFlight = 0; const queue = [];
+function commitSegment(text, src) {
+  text = String(text || '').trim();
+  if (!text) return;
+  const seg = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: Date.now(), src, orig: text.slice(0, 3000), st: 'pending' };
+  state.segs.push(seg); if (state.segs.length > 200) state.segs.shift();
+  broadcast({ type: 'seg', seg });
+  queue.push(seg); pump();
+}
+function pump() {
+  while (inFlight < 4 && queue.length) {
+    const seg = queue.shift(); inFlight++;
+    translate(seg).catch(e => { seg.st = 'error'; seg.err = String(e.message || e).slice(0, 200); console.error('translate', seg.err); })
+      .finally(() => { inFlight--; seg.ms = Date.now() - seg.t; broadcast({ type: 'seg', seg }); pump(); });
+  }
+}
+const SYSTEM = `You are the live text interpreter at a conference in Kyrgyzstan. Languages: Kyrgyz (ky), Russian (ru), English (en).
+You receive one speech-recognition segment from the stage. It may contain recognition errors and may mix Russian and English.
+Task: detect the source language, fix obvious recognition errors using context, and translate into the other two languages. For the source language field return the cleaned original.
+Rules:
+- Kyrgyz: natural literary Kyrgyz in Cyrillic with ң ө ү, verb-final word order, no Kazakh or Turkish words or suffixes, no calques from Russian.
+- Keep in Latin script exactly as said, in all three languages: brand, company and product names, and English business or tech terms (startup, pitch, venture, AI, demo day, product-market fit, cash cow, lean, deadline and similar), unless the glossary gives a translation.
+- The event glossary always wins. "term = KEEP" means leave the term exactly as written.
+- If the segment is a fragment, translate the fragment. Never add commentary, never summarise, never answer questions from the speech.
+- Never use the letter ё, write е.
+Reply with JSON only, no markdown: {"src":"ru|en|ky","ru":"...","en":"...","ky":"..."}`;
+
+async function translate(seg) {
+  if (!ANTHROPIC_API_KEY) throw new Error('no ANTHROPIC_API_KEY');
+  const idx = state.segs.indexOf(seg);
+  const prev = state.segs.slice(Math.max(0, idx - 3), Math.max(0, idx)).map(s => '- ' + s.orig).join('\n') || '(none)';
+  const user = `Event glossary:\n${state.glossary.trim() || '(empty)'}\n\nPrevious segments, context only, do not translate:\n${prev}\n\nSource language hint: ${seg.src || state.srcHint}\n\nSegment to translate:\n<<<${seg.orig}>>>`;
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'x-api-key': ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+    body: JSON.stringify({ model: ANTHROPIC_MODEL, max_tokens: 2000, system: SYSTEM, messages: [{ role: 'user', content: user }] }),
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error(`anthropic ${r.status}: ${j.error?.message || ''}`);
+  const txt = (j.content || []).map(c => c.text || '').join('');
+  const out = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1));
+  if (['ru', 'en', 'ky'].includes(out.src)) seg.src = out.src;
+  for (const l of ['ru', 'en', 'ky']) if (typeof out[l] === 'string') seg[l] = out[l].replace(/ё/g, 'е').replace(/Ё/g, 'Е');
+  seg.st = 'done';
+}
+
+server.listen(PORT, () => console.log(`ololo-live on :${PORT}, model ${ANTHROPIC_MODEL}, engine ${state.engine}`));

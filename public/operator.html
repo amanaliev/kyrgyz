@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Оператор · ololo live</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap&subset=cyrillic,cyrillic-ext" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="operator">
+<header>
+  <div class="live" id="live"><span class="dot"></span><span id="liveTxt">Нет связи</span></div>
+  <div class="chips" role="group" aria-label="Предпросмотр языка">
+    <button class="chip" data-l="ky" aria-pressed="false">Кыргызча</button>
+    <button class="chip" data-l="ru" aria-pressed="false">Русский</button>
+    <button class="chip" data-l="en" aria-pressed="false">English</button>
+  </div>
+</header>
+<form id="keyBox" class="row" autocomplete="off">
+  <input id="keyIn" type="password" placeholder="OPERATOR_KEY из Render" style="flex:1;min-height:44px;font-size:16px;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--top);color:var(--ink)">
+  <button class="btn">Войти</button>
+</form>
+<section id="op" aria-label="Оператор">
+  <div class="col">
+    <div class="row">
+      <button class="btn" id="mic">Старт</button>
+      <button class="btn sec" id="clear">Очистить экран</button>
+    </div>
+    <div id="stat">Зрителей <b id="sV">0</b> · распознавание <b id="sA">off</b> · задержка <b id="sMs">–</b></div>
+    <div id="warn"></div>
+    <form id="typeForm" class="row" autocomplete="off">
+      <input id="typeIn" placeholder="Или впишите фразу и Enter" style="flex:1">
+    </form>
+  </div>
+  <div class="col">
+    <label for="dev">Источник звука (лучше выход с пульта)</label>
+    <select id="dev"><option value="">По умолчанию</option></select>
+    <label for="engine">Распознавание</label>
+    <select id="engine">
+      <option value="soniox">Soniox: русский + английский вперемешку</option>
+      <option value="elevenlabs">ElevenLabs: кыргызский спикер</option>
+    </select>
+    <label for="srcHint">Язык спикера</label>
+    <select id="srcHint">
+      <option value="auto">Авто</option>
+      <option value="ru">Русский</option>
+      <option value="en">English</option>
+      <option value="ky">Кыргызча</option>
+    </select>
+  </div>
+  <div class="col">
+    <label for="gloss">Глоссарий: «термин = перевод» или «термин = KEEP», по строке</label>
+    <textarea id="gloss" placeholder="ololo = KEEP&#10;Teach for Kyrgyzstan = KEEP&#10;Парк креативных индустрий = Чыгармачыл индустриялар паркы"></textarea>
+    <div class="row"><a href="/#screen" target="_blank" style="color:var(--sun)">Экран сцены с QR</a> <a href="/" target="_blank" style="color:var(--sun)">Страница зрителя</a></div>
+  </div>
+</section>
+<main>
+  <div class="pane" id="top"><div class="lbl">Сахнада · оригинал</div><div id="topList"></div></div>
+  <div class="pane" id="bot"><div class="lbl" id="botLbl">Кыргызча</div><div id="botList"></div></div>
+</main>
+<button id="back">Түз эфирге ↓</button>
+<footer>Держите вкладку открытой во время эфира</footer>
+<script src="/app.js"></script>
+</body>
+</html>

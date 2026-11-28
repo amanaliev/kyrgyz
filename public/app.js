@@ -1,0 +1,135 @@
+// Shared client for viewer (/), stage screen (/#screen) and operator (/operator)
+(() => {
+const LBL = { ky: 'Кыргызча', ru: 'Русский', en: 'English' };
+const EMPTY = { ky: 'Спикер сүйлөгөндө котормо ушул жерде чыгат', ru: 'Перевод появится здесь, когда спикер начнет говорить', en: 'Translation appears here when the speaker starts' };
+const isOp = document.body.classList.contains('operator');
+const isScreen = location.hash === '#screen';
+document.body.classList.toggle('screen', isScreen);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = { get(k, d) { try { return localStorage.getItem(k) ?? d } catch { return d } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} } };
+
+let tgt = store.get('tgt', 'ky'); if (!LBL[tgt]) tgt = 'ky';
+const segs = new Map(); let partial = ''; let ws = null; let lat = [];
+
+function setTgt(l) {
+  tgt = l; store.set('tgt', l);
+  document.querySelectorAll('.chip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.l === l)));
+  $('botLbl').textContent = LBL[l]; render(true);
+}
+document.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => setTgt(b.dataset.l)));
+
+const nearBottom = el => el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+function render(force) {
+  const top = $('top'), bot = $('bot'), stickT = force || nearBottom(top), stickB = force || nearBottom(bot);
+  const list = [...segs.values()].sort((a, b) => a.t - b.t).slice(-80), n = list.length;
+  $('topList').innerHTML = list.map((s, i) => `<p class="seg${i < n - 4 ? ' old' : ''}">${esc(s.orig)}</p>`).join('')
+    + (partial ? `<p class="seg part">${esc(partial)}</p>` : '') + (!n && !partial ? '<p class="empty">…</p>' : '');
+  $('botList').innerHTML = n ? list.map((s, i) => {
+    let txt = s.src === tgt ? s.orig : s[tgt];
+    const wait = !txt && s.st === 'pending';
+    if (!txt) txt = wait ? '…' : s.orig;
+    return `<p class="seg${i < n - 3 ? ' old' : ''}${wait ? ' wait' : ''}">${esc(txt)}</p>`;
+  }).join('') : `<p class="empty">${esc(EMPTY[tgt])}</p>`;
+  if (stickT) top.scrollTop = top.scrollHeight;
+  if (stickB) bot.scrollTop = bot.scrollHeight;
+  $('back').style.display = nearBottom(bot) ? 'none' : 'block';
+}
+$('bot').addEventListener('scroll', () => { $('back').style.display = nearBottom($('bot')) ? 'none' : 'block'; });
+$('back').addEventListener('click', () => render(true));
+function setLive(on, txt) { $('live').classList.toggle('on', on); $('liveTxt').textContent = txt; }
+
+function upsert(s) {
+  if (!s || typeof s.id !== 'string') return;
+  segs.set(s.id, s);
+  if (s.st !== 'pending' && typeof s.ms === 'number') { lat.push(s.ms); if (lat.length > 30) lat.shift(); }
+  if (segs.size > 120) [...segs.values()].sort((a, b) => a.t - b.t).slice(0, segs.size - 120).forEach(x => segs.delete(x.id));
+}
+
+// ---------- connection ----------
+let retry = 0;
+function connect() {
+  const key = store.get('opkey', '');
+  const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws' + (isOp ? '?role=operator&key=' + encodeURIComponent(key) : '');
+  ws = new WebSocket(url);
+  ws.binaryType = 'arraybuffer';
+  ws.onopen = () => { retry = 0; setLive(true, isOp ? 'Связь есть' : 'Түз эфир'); if (isOp) sendConfig(); };
+  ws.onmessage = e => {
+    let m; try { m = JSON.parse(e.data) } catch { return }
+    if (m.type === 'init') { segs.clear(); (m.segs || []).forEach(upsert); partial = m.partial || ''; if (isOp) applyInit(m); render(true); }
+    else if (m.type === 'seg') { upsert(m.seg); if (m.seg && m.seg.st === 'pending') partial = ''; render(); if (isOp) opStats(); }
+    else if (m.type === 'partial') { partial = m.text || ''; render(); }
+    else if (m.type === 'clear') { segs.clear(); partial = ''; render(true); }
+    else if (m.type === 'stats' && isOp) opStats(m);
+    else if (m.type === 'error' && isOp) { if (m.error === 'bad_key') { document.body.classList.add('locked'); $('warn').textContent = 'Неверный ключ'; } else $('warn').textContent = 'Пульт открыт в другой вкладке'; }
+  };
+  ws.onclose = ev => {
+    setLive(false, isOp ? 'Нет связи, переподключаюсь' : 'Байланыш үзүлдү, кайра туташууда…');
+    if (isOp && (ev.code === 4001 || ev.code === 4002)) return;
+    setTimeout(connect, Math.min(10000, 800 * 2 ** retry++));
+  };
+}
+
+// ---------- operator ----------
+let audioCtx = null, stream = null, node = null, running = false;
+function sendJSON(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+function sendConfig() { if (!isOp) return; sendJSON({ type: 'config', glossary: $('gloss').value, srcHint: $('srcHint').value, engine: $('engine').value }); }
+function applyInit(m) { if (m.glossary && !$('gloss').value) $('gloss').value = m.glossary; }
+function opStats(m) {
+  if (m) {
+    $('sV').textContent = m.viewers; $('sA').textContent = m.asr;
+    const miss = Object.entries(m.keys || {}).filter(([, v]) => !v).map(([k]) => k);
+    if (miss.length && !$('warn').dataset.k) { $('warn').textContent = 'Не заданы ключи: ' + miss.join(', '); $('warn').dataset.k = 1; }
+  }
+  if (lat.length) $('sMs').textContent = (lat.reduce((a, b) => a + b, 0) / lat.length / 1000).toFixed(1) + ' с';
+}
+async function listDevices() {
+  try {
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+    const cur = $('dev').value || store.get('dev', '');
+    $('dev').innerHTML = '<option value="">По умолчанию</option>' + devs.map(d => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Микрофон')}</option>`).join('');
+    $('dev').value = devs.some(d => d.deviceId === cur) ? cur : '';
+  } catch {}
+}
+async function start() {
+  $('warn').textContent = '';
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: $('dev').value ? { exact: $('dev').value } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 } });
+    audioCtx = new AudioContext({ sampleRate: 16000 });
+    await audioCtx.audioWorklet.addModule('/pcm-worklet.js');
+    const src = audioCtx.createMediaStreamSource(stream);
+    node = new AudioWorkletNode(audioCtx, 'pcm-tap');
+    node.port.onmessage = e => { if (ws && ws.readyState === 1 && ws.bufferedAmount < 512000) ws.send(e.data); };
+    src.connect(node);
+    sendConfig(); sendJSON({ type: 'start' });
+    running = true; $('mic').textContent = 'Стоп'; $('mic').classList.add('stop');
+    listDevices();
+  } catch (e) { $('warn').textContent = 'Микрофон не запустился: ' + (e.message || e); stop(); }
+}
+function stop() {
+  sendJSON({ type: 'stop' });
+  try { node && node.disconnect(); } catch {}
+  try { stream && stream.getTracks().forEach(t => t.stop()); } catch {}
+  try { audioCtx && audioCtx.close(); } catch {}
+  node = stream = audioCtx = null; running = false;
+  if (isOp) { $('mic').textContent = 'Старт'; $('mic').classList.remove('stop'); }
+}
+if (isOp) {
+  if (!store.get('opkey', '')) document.body.classList.add('locked');
+  $('keyBox').addEventListener('submit', e => { e.preventDefault(); store.set('opkey', $('keyIn').value.trim()); document.body.classList.remove('locked'); $('warn').textContent = ''; if (ws) ws.close(); else connect(); });
+  $('mic').addEventListener('click', () => running ? stop() : start());
+  $('clear').addEventListener('click', () => sendJSON({ type: 'clear' }));
+  $('typeForm').addEventListener('submit', e => { e.preventDefault(); const v = $('typeIn').value.trim(); $('typeIn').value = ''; if (v) sendJSON({ type: 'text', text: v }); });
+  for (const id of ['srcHint', 'engine', 'dev']) { $(id).value = store.get(id, $(id).value) || $(id).value; $(id).addEventListener('change', () => { store.set(id, $(id).value); sendConfig(); if (running && id !== 'dev') sendJSON({ type: 'start' }); if (running && id === 'dev') { stop(); start(); } }); }
+  $('gloss').value = store.get('gloss', '');
+  let gT; $('gloss').addEventListener('input', () => { store.set('gloss', $('gloss').value); clearTimeout(gT); gT = setTimeout(sendConfig, 600); });
+  listDevices();
+}
+
+// ---------- QR for stage screen ----------
+if (isScreen && window.QRCode) { try { new QRCode($('qr'), { text: location.origin + '/', width: 182, height: 182, correctLevel: QRCode.CorrectLevel.M }); } catch { $('qr').textContent = location.origin; } }
+else if (isScreen) $('qr').textContent = location.origin;
+
+setTgt(tgt);
+connect();
+})();
