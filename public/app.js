@@ -81,7 +81,23 @@ function opStats(m) {
     const miss = Object.entries(m.keys || {}).filter(([, v]) => !v).map(([k]) => k);
     if (miss.length && !$('warn').dataset.k) { $('warn').textContent = 'Не заданы ключи: ' + miss.join(', '); $('warn').dataset.k = 1; }
   }
+  if (m && m.cost) renderCost(m.cost);
   if (lat.length) $('sMs').textContent = (lat.reduce((a, b) => a + b, 0) / lat.length / 1000).toFixed(1) + ' с';
+}
+function renderCost(c) {
+  const usd = v => '$' + (v < 1 ? v.toFixed(3) : v.toFixed(2));
+  const mins = sec => (sec / 60).toFixed(1) + ' мин';
+  const k = n => n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n);
+  $('cTotal').textContent = usd(c.total);
+  const rows = [
+    ['Claude', `${c.calls} вызовов · ${k(c.tok.in + c.tok.cw + c.tok.cr)} вход · ${k(c.tok.out)} выход`, c.claude],
+    ['Soniox', mins(c.sec.soniox) + ' звука', c.soniox],
+    ['ElevenLabs', mins(c.sec.elevenlabs) + ' звука', c.elevenlabs],
+  ];
+  $('cRows').innerHTML = rows.map(([n, d, v]) => `<span>${esc(n)}</span><span>${esc(d)}</span><span class="v">${esc(usd(v))}</span>`).join('');
+  const since = new Date(c.since).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  const hrs = Math.max((Date.now() - c.since) / 3600000, 1 / 60);
+  $('cNote').textContent = `С ${since} · ~${usd(c.total / hrs)} в час · Render $${c.renderMonth} в месяц отдельно · оценка по тарифам`;
 }
 async function listDevices() {
   try {
@@ -119,6 +135,7 @@ if (isOp) {
   $('keyBox').addEventListener('submit', e => { e.preventDefault(); store.set('opkey', $('keyIn').value.trim()); document.body.classList.remove('locked'); $('warn').textContent = ''; if (ws) ws.close(); else connect(); });
   $('mic').addEventListener('click', () => running ? stop() : start());
   $('clear').addEventListener('click', () => sendJSON({ type: 'clear' }));
+  $('costReset').addEventListener('click', () => sendJSON({ type: 'resetCost' }));
   $('typeForm').addEventListener('submit', e => { e.preventDefault(); const v = $('typeIn').value.trim(); $('typeIn').value = ''; if (v) sendJSON({ type: 'text', text: v }); });
   for (const id of ['srcHint', 'engine', 'dev']) { $(id).value = store.get(id, $(id).value) || $(id).value; $(id).addEventListener('change', () => { store.set(id, $(id).value); sendConfig(); if (running && id !== 'dev') sendJSON({ type: 'start' }); if (running && id === 'dev') { stop(); start(); } }); }
   $('gloss').value = store.get('gloss', '');

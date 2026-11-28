@@ -22,6 +22,24 @@ const fullGlossary = () => [state.glossary, BASE_GLOSSARY, RESIDENTS_GLOSSARY].f
 
 if (!OPERATOR_KEY) console.warn('WARNING: OPERATOR_KEY is empty, operator page is open to anyone');
 
+// ---------- cost tracking (estimates from public tariffs, USD) ----------
+const num = (v, d) => (v !== undefined && v !== '' && !isNaN(+v)) ? +v : d;
+const PRICE = {
+  sonioxHour: num(process.env.SONIOX_USD_PER_HOUR, 0.12),
+  elevenHour: num(process.env.ELEVENLABS_USD_PER_HOUR, 0.27),   // Scribe v3 Live 0.22 + keyterms 0.05
+  claudeIn: num(process.env.CLAUDE_USD_IN_MTOK, 2), claudeOut: num(process.env.CLAUDE_USD_OUT_MTOK, 10),
+  claudeCacheWrite: num(process.env.CLAUDE_USD_CACHE_WRITE_MTOK, 2.5), claudeCacheRead: num(process.env.CLAUDE_USD_CACHE_READ_MTOK, 0.1),
+  renderMonth: num(process.env.RENDER_USD_PER_MONTH, 7),
+};
+function freshCost() { return { since: Date.now(), sec: { soniox: 0, elevenlabs: 0 }, tok: { in: 0, out: 0, cw: 0, cr: 0 }, calls: 0 }; }
+let cost = freshCost();
+function costView() {
+  const soniox = cost.sec.soniox / 3600 * PRICE.sonioxHour;
+  const elevenlabs = cost.sec.elevenlabs / 3600 * PRICE.elevenHour;
+  const claude = (cost.tok.in * PRICE.claudeIn + cost.tok.out * PRICE.claudeOut + cost.tok.cw * PRICE.claudeCacheWrite + cost.tok.cr * PRICE.claudeCacheRead) / 1e6;
+  return { since: cost.since, soniox, elevenlabs, claude, total: soniox + elevenlabs + claude, sec: cost.sec, tok: cost.tok, calls: cost.calls, renderMonth: PRICE.renderMonth };
+}
+
 // ---------- state ----------
 const state = {
   segs: [],            // last 200 segments
@@ -58,7 +76,7 @@ function broadcast(obj) {
   if (operator) operator.readyState === WebSocket.OPEN && operator.send(msg);
 }
 function stats() {
-  if (operator) send(operator, { type: 'stats', viewers: viewers.size, engine: state.engine, asr: asr ? asr.status : 'off',
+  if (operator) send(operator, { type: 'stats', viewers: viewers.size, engine: state.engine, asr: asr ? asr.status : 'off', cost: costView(),
     keys: { anthropic: !!ANTHROPIC_API_KEY, soniox: !!SONIOX_API_KEY, elevenlabs: !!ELEVENLABS_API_KEY } });
 }
 setInterval(stats, 3000);
@@ -94,6 +112,7 @@ function onOperator(data, isBinary) {
   } else if (m.type === 'start') { startAsr(); }
   else if (m.type === 'stop') { stopAsr(); }
   else if (m.type === 'text' && typeof m.text === 'string') { commitSegment(m.text, state.srcHint === 'auto' ? '' : state.srcHint); }
+  else if (m.type === 'resetCost') { cost = freshCost(); }
   else if (m.type === 'clear') { state.segs = []; state.partial = ''; broadcast({ type: 'clear' }); }
   stats();
 }
@@ -170,7 +189,7 @@ function sonioxAsr(withContext) {
   });
   ws.on('close', (code) => { if (!a.closed) { if (!a.failed) a.status = 'closed ' + code; flush(); } });
   ws.on('error', e => { a.status = 'error ' + e.message; console.error('soniox ws', e.message); });
-  a.audio = buf => { if (ws.readyState === WebSocket.OPEN) ws.send(buf); else if (ws.readyState === WebSocket.CONNECTING && pending.length < 50) pending.push(buf); };
+  a.audio = buf => { if (ws.readyState === WebSocket.OPEN) { ws.send(buf); cost.sec.soniox += buf.length / 32000; } else if (ws.readyState === WebSocket.CONNECTING && pending.length < 50) { pending.push(buf); cost.sec.soniox += buf.length / 32000; } };
   a.close = () => { a.closed = true; try { if (ws.readyState === WebSocket.OPEN) ws.send(''); setTimeout(() => ws.close(), 1500); } catch {} flush(); };
   return a;
 }
@@ -181,7 +200,7 @@ function elevenAsr() {
   const q = new URLSearchParams({ model_id: ELEVENLABS_MODEL, audio_format: 'pcm_16000', commit_strategy: 'vad', include_language_detection: 'true' });
   if (state.srcHint === 'auto') { if (ELEVENLABS_MODEL !== 'scribe_v2_realtime') q.set('multilang_mode', 'true'); }
   else { q.set('language_code', state.srcHint); for (const l of ['ky', 'ru', 'en']) if (l !== state.srcHint) q.append('secondary_languages', l); }
-  for (const t of glossaryTerms()) q.append('keyterms', t);
+  for (const t of glossaryTerms().slice(0, 50)) q.append('keyterms', t);
   const ws = new WebSocket('wss://api.elevenlabs.io/v1/speech-to-text/realtime?' + q, { headers: { 'xi-api-key': ELEVENLABS_API_KEY } });
   let pending = [];
   const sendAudio = buf => {
@@ -197,7 +216,7 @@ function elevenAsr() {
   });
   ws.on('close', code => { if (!a.closed) a.status = 'closed ' + code; });
   ws.on('error', e => { a.status = 'error ' + e.message; });
-  a.audio = buf => { if (ws.readyState === WebSocket.OPEN) sendAudio(buf); else if (ws.readyState === WebSocket.CONNECTING && pending.length < 50) pending.push(buf); };
+  a.audio = buf => { if (ws.readyState === WebSocket.OPEN) { sendAudio(buf); cost.sec.elevenlabs += buf.length / 32000; } else if (ws.readyState === WebSocket.CONNECTING && pending.length < 50) { pending.push(buf); cost.sec.elevenlabs += buf.length / 32000; } };
   a.close = () => { a.closed = true; try { ws.close(); } catch {} };
   return a;
 }
@@ -248,6 +267,9 @@ async function translate(seg) {
       messages: [{ role: 'user', content: user }] }),
   });
   const j = await r.json();
+  const u = j.usage || {};
+  cost.calls++; cost.tok.in += u.input_tokens || 0; cost.tok.out += u.output_tokens || 0;
+  cost.tok.cw += u.cache_creation_input_tokens || 0; cost.tok.cr += u.cache_read_input_tokens || 0;
   if (!r.ok) throw new Error(`anthropic ${r.status}: ${j.error?.message || ''}`);
   const txt = (j.content || []).map(c => c.text || '').join('');
   const out = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1));

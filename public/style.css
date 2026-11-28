@@ -65,3 +65,8 @@ body.screen #top,body.screen #bot{padding-right:250px}
 #mark{display:block;width:150px;height:150px;margin:0 auto 12px;background:#050505;border-radius:10px;padding:8px}
 #qrbox{background:#050505;color:var(--ink);border:1px solid var(--line)}
 #qr{background:#fff;padding:8px;border-radius:8px;margin-bottom:8px}
+#cost{background:var(--top);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;color:var(--mute)}
+#cTotal{font-size:24px;color:var(--ink);font-weight:700}
+#cRows{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;margin-top:6px}
+#cRows .v{color:var(--ink);text-align:right;font-variant-numeric:tabular-nums}
+#cNote{margin-top:6px;font-size:13px}
