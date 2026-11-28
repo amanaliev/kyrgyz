@@ -138,7 +138,12 @@ function sonioxAsr(withContext) {
     if (r.error_code) {
       console.error('soniox error', r.error_code, r.error_message);
       a.status = 'error ' + r.error_code + ': ' + (r.error_message || '');
+      a.failed = true;
       if (withContext && r.error_code === 400 && !a.closed) { a.closed = true; ws.close(); asr = sonioxAsr(false); }
+      else if (!a.closed && ELEVENLABS_API_KEY && asr === a) {
+        a.closed = true; ws.close(); state.engine = 'elevenlabs'; asr = elevenAsr();
+        asr.status = 'Soniox ' + r.error_code + ', переключено на ElevenLabs'; setTimeout(() => { if (asr && asr.status.startsWith('Soniox')) asr.status = 'listening'; }, 8000);
+      }
       return;
     }
     let nonFinal = '', endpoint = false;
@@ -152,7 +157,7 @@ function sonioxAsr(withContext) {
     setPartial((finalBuf + nonFinal).trim());
     if (r.finished) a.status = 'finished';
   });
-  ws.on('close', (code) => { if (!a.closed) { a.status = 'closed ' + code; flush(); } });
+  ws.on('close', (code) => { if (!a.closed) { if (!a.failed) a.status = 'closed ' + code; flush(); } });
   ws.on('error', e => { a.status = 'error ' + e.message; console.error('soniox ws', e.message); });
   a.audio = buf => { if (ws.readyState === WebSocket.OPEN) ws.send(buf); else if (ws.readyState === WebSocket.CONNECTING && pending.length < 50) pending.push(buf); };
   a.close = () => { a.closed = true; try { if (ws.readyState === WebSocket.OPEN) ws.send(''); setTimeout(() => ws.close(), 1500); } catch {} flush(); };
