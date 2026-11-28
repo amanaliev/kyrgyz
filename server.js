@@ -193,8 +193,10 @@ function elevenAsr() {
 // ---------- segments + translation ----------
 let inFlight = 0; const queue = [];
 function commitSegment(text, src) {
-  text = String(text || '').trim();
+  text = String(text || '').replace(/ё/g, 'е').replace(/Ё/g, 'Е').trim();
   if (!text) return;
+  // skip filler-only segments: "Э-э.", "Ммм", "Uh", "Ну..."
+  if (/^[\s.,!?…-]*((э+|ээ+|м+|ммм*|а+|ну|uh+|um+|hmm+|ah+|oh+)[\s.,!?…-]*)+$/iu.test(text)) return;
   const seg = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: Date.now(), src, orig: text.slice(0, 3000), st: 'pending' };
   state.segs.push(seg); if (state.segs.length > 200) state.segs.shift();
   broadcast({ type: 'seg', seg });
