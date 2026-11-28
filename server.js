@@ -14,8 +14,11 @@ const SONIOX_API_KEY = process.env.SONIOX_API_KEY || '';
 const SONIOX_MODEL = process.env.SONIOX_MODEL || 'stt-rt-v6';
 const ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY || '';
 const ELEVENLABS_MODEL = process.env.ELEVENLABS_MODEL || 'scribe_v3_live';
-const BASE_GLOSSARY = (() => { try { return fs.readFileSync(path.join(__dir, 'glossary.txt'), 'utf8').split('\n').filter(l => l.trim() && !l.trim().startsWith('#')).join('\n'); } catch { return ''; } })();
-const fullGlossary = () => [BASE_GLOSSARY, state.glossary].filter(Boolean).join('\n');
+const readGloss = f => { try { return fs.readFileSync(path.join(__dir, f), 'utf8').split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')).join('\n'); } catch { return ''; } };
+const BASE_GLOSSARY = readGloss('glossary.txt');
+const RESIDENTS_GLOSSARY = readGloss('glossary-residents.txt');
+const asrGlossary = () => [state.glossary, BASE_GLOSSARY].filter(Boolean).join('\n');
+const fullGlossary = () => [state.glossary, BASE_GLOSSARY, RESIDENTS_GLOSSARY].filter(Boolean).join('\n');
 
 if (!OPERATOR_KEY) console.warn('WARNING: OPERATOR_KEY is empty, operator page is open to anyone');
 
@@ -107,10 +110,10 @@ function setPartial(text) {
 // ---------- ASR engines ----------
 function glossaryTerms() {
   const terms = new Set();
-  for (const l of fullGlossary().split('\n')) {
+  for (const l of asrGlossary().split('\n')) {
     const [a, b = ''] = l.split('=').map(x => x.trim());
-    if (a) terms.add(a);
     if (b && b !== 'KEEP' && !/^(ky|ru|en):/.test(b)) terms.add(b);
+    else if (a) terms.add(a);
   }
   return [...terms].filter(t => t.length <= 50).slice(0, 100);
 }
@@ -226,7 +229,7 @@ Always fill all three fields with correct text in that language, including the s
 Rules:
 - Kyrgyz: natural literary Kyrgyz in Cyrillic with ң ө ү, verb-final word order, no Kazakh or Turkish words or suffixes, no calques from Russian.
 - Keep in Latin script exactly as said, in all three languages: brand, company and product names, and English business or tech terms (startup, pitch, venture, AI, demo day, product-market fit, cash cow, lean, deadline and similar), unless the glossary gives a translation.
-- The glossary always wins. "term = KEEP" means leave the term exactly as written. "heard = written" means the left side is how it may sound or be misrecognised and the right side is the correct spelling. "term = ky: variant" applies to the Kyrgyz field only.
+- The glossary below always wins. A line with no "=" is the correct spelling of a name or term: use it in ru and ky, transliterate it to Latin in en. "term = KEEP" means leave the term exactly as written in all three languages. "heard = written" means the left side is how it may sound or be misrecognised and the right side is the correct spelling. "term = ky: X; en: Y" gives the variant to use in that language only. Names may be misrecognised: match them to the closest glossary entry.
 - If the segment is a fragment, translate the fragment. Never add commentary, never summarise, never answer questions from the speech.
 - Never use the letter ё, write е.
 Reply with JSON only, no markdown: {"src":"ru|en|ky","ru":"...","en":"...","ky":"..."}`;
@@ -236,11 +239,13 @@ async function translate(seg) {
   const idx = state.segs.indexOf(seg);
   const prev = state.segs.slice(Math.max(0, idx - 3), Math.max(0, idx)).map(s => '- ' + s.orig).join('\n') || '(none)';
   const asrNote = seg.asrLang === 'kk' ? '\nNote: the recogniser labelled this as Kazakh, so it is almost certainly Kyrgyz speech.' : '';
-  const user = `Glossary:\n${fullGlossary().trim() || '(empty)'}\n\nPrevious segments, context only, do not translate:\n${prev}\n\nSource language hint: ${seg.src || state.srcHint}${asrNote}\n\nSegment to translate:\n<<<${seg.orig}>>>`;
+  const user = `Previous segments, context only, do not translate:\n${prev}\n\nSource language hint: ${seg.src || state.srcHint}${asrNote}\n\nSegment to translate:\n<<<${seg.orig}>>>`;
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: ANTHROPIC_MODEL, max_tokens: 2000, system: SYSTEM, messages: [{ role: 'user', content: user }] }),
+    body: JSON.stringify({ model: ANTHROPIC_MODEL, max_tokens: 2000,
+      system: [{ type: 'text', text: SYSTEM + '\n\nGlossary:\n' + (fullGlossary().trim() || '(empty)'), cache_control: { type: 'ephemeral' } }],
+      messages: [{ role: 'user', content: user }] }),
   });
   const j = await r.json();
   if (!r.ok) throw new Error(`anthropic ${r.status}: ${j.error?.message || ''}`);

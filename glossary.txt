@@ -1,12 +1,161 @@
-# Постоянный словарь ololo live
-# Одна строка = одно слово или имя
-#   «как слышится = как писать»   пример: Джон Нюбигин = John Newbigin
-#   «термин = KEEP»               оставить как есть во всех языках
-#   «термин = ky: вариант»        вариант только для кыргызского перевода
+# Постоянный словарь ololo live · CreaPark 2026
+# Форматы строк:
+#   Имя или термин                 правильное написание (в английском транслитерируется)
+#   как слышится = как писать      Джон Нюбигин = John Newbigin
+#   термин = KEEP                  оставить как есть во всех языках
+#   термин = ky: вариант; en: вариант   варианты для конкретных языков
+# Первые ~100 строк уходят и в распознавание речи, поэтому важные имена выше
 # Строки с # не читаются. После правки на GitHub сервер перезапустится за минуту
-ololo = KEEP
-Creapark = KEEP
-Креапарк = Creapark
+
+## Ведущие и организаторы
+Максим Полетаев
+Назгул Кубакаева
+Данияр Аманалиев
+Канышай Мамытова
+Юля Яковлева
+Жибек Мураталиева
+Айымжан Алмазбекова
+
+## Гранд-жюри
+Чоро Сейитов
+Женя Ким
+Сабина Рейнгольд
+Артур Жемчужников
+Салкынай Эмилбекова
+Николай Лебедев
+
+## Спикеры конференции
+Арман Сулейменов = en: Arman Suleimenov
+Настя Гончарова
+Асхат Табалдиев
+Бахтияр Матянью
+Алексей Лысогоров
+Чынгыз Батырбеков
+Мадина Ишмурадова
+Асель Шерниязова
+Асхат Ускембаев
+
+## Гости и упоминаемые
+Садыр Жапаров
 Джон Нюбигин = John Newbigin
 Джон Ньюбигин = John Newbigin
-# креативная экономика = ky: чыгармачыл экономика
+Беназир Нурланова
+Эдна дос Сантос-Дуйзенберг = en: Edna dos Santos-Duisenberg
+Теуку Рифки Харсья = en: Teuku Riefky Harsya
+Двинита Ларасати = en: Dwinita Larasati
+Мартин Смит = en: Martin Smith
+
+## Событие и конкурсы
+CreaPark = KEEP
+Креапарк = CreaPark
+КреаПарк = CreaPark
+CreaPark 2026 = KEEP
+КУЛАЧ = en: KULACH
+Кулач = КУЛАЧ
+Келечек = en: Kelechek
+Путь героя = en: The Hero's Journey
+Гранд-жюри = en: Grand Jury
+Бренд «Креативный Кыргызстан» = en: Creative Kyrgyzstan brand
+Создавай. Меняй. Воплощай.
+
+## Организации
+ololo = KEEP
+ololoPlanet = KEEP
+ололо = ololo
+ололо Планет = ololoPlanet
+Парк Креативных Индустрий = ky: Креативдүү Индустриялар Паркы; en: Creative Industries Park
+Парк креативных индустрий Кыргызстана = ky: Кыргызстандын Креативдүү Индустриялар Паркы; en: Creative Industries Park of Kyrgyzstan
+ПКИ = ky: КИП; en: CIP
+Дирекция Парка Креативных Индустрий = ky: Креативдүү Индустриялар Паркынын Дирекциясы; en: Creative Industries Park Directorate
+Наблюдательный совет = ky: Байкоочу кеңеш; en: Supervisory Board
+НС ПКИ = ky: КИП Байкоочу кеңеши; en: CIP Supervisory Board
+Ассоциация креативных индустрий = en: Association of Creative Industries
+АКИ = en: ACI
+Министерство экономики и коммерции = en: Ministry of Economy and Commerce
+Accelerate Prosperity = KEEP
+nFactorial Group = KEEP
+nFactorial = KEEP
+Creative Central Asia = KEEP
+Jolbors Festival = KEEP
+Жолборс фестиваль = Jolbors Festival
+1.1STUDIO = KEEP
+1.1 Студио = 1.1STUDIO
+Один один студио = 1.1STUDIO
+Compass College = KEEP
+Компас колледж = Compass College
+University of Central Asia = KEEP
+KOLFEST = KEEP
+Колфест = KOLFEST
+Asian World Film Festival = KEEP
+Golden Globes = KEEP
+NETPAC = KEEP
+MPAA = KEEP
+Каннские Львы = en: Cannes Lions
+Молодые Львы Центральной Азии = en: Young Lions Central Asia
+Школа Креативной Смелости = en: School of Creative Courage
+Аргумент в пользу креативности = en: The Case for Creativity
+Tenderzhok.kz = KEEP
+Тендержок = Tenderzhok
+Armatura = KEEP
+J.Kim = KEEP
+aldey aldey = KEEP
+Токтом = KEEP
+Тубокс Айти
+Devolution = KEEP
+Деволюшн = Devolution
+Арт-Бирлик
+Дзен
+Creative UK = KEEP
+Goldsmiths, University of London = KEEP
+ЮНКТАД = en: UNCTAD
+ООН = en: UN
+WCCE = KEEP
+Всемирная конференция по креативной экономике = en: World Conference on Creative Economy
+Global Creative Economy Council = KEEP
+Creativillage = KEEP
+Jakarta Vision on Creative Economy = KEEP
+Create4 = KEEP
+Codify = KEEP
+Кодифай = Codify
+LSE = KEEP
+WhatsApp = KEEP
+Telegram = KEEP
+Instagram = KEEP
+
+## Термины
+креативная экономика = ky: креативдүү экономика
+креативные индустрии = ky: креативдүү индустриялар
+креативная деятельность = ky: креативдүү ишмердүүлүк
+жаратман = KEEP
+жаратмандык индустриялар = KEEP
+резидент ПКИ = ky: КИП резиденти; en: CIP resident
+реестр резидентов = ky: КИП резиденттеринин реестри; en: register of residents
+виртуальное резидентство = en: virtual residency
+единый налог = ky: бирдиктүү салык; en: single tax
+подоходный налог = ky: кирешеге салык; en: income tax
+Социальный фонд = en: Social Fund
+среднемесячная заработная плата = en: average monthly wage
+ГКЭД = en: GKED (activity classifier)
+ОсОО = en: LLC
+ИП = en: sole proprietor
+ОФ = en: public foundation
+ОЮЛ = en: association of legal entities
+Жогорку Кенеш = KEEP
+Кабинет министров = en: Cabinet of Ministers
+Концепция развития креативной экономики = en: Creative Economy Development Concept
+Закон о Парке Креативных Индустрий = en: Law on the Creative Industries Park
+Налоговый кодекс = en: Tax Code
+питчинг = en: pitching
+призовой фонд = en: prize fund
+акселерационная программа = en: acceleration program
+МСБ = en: SMEs
+интеллектуальная собственность = en: intellectual property
+креаторы = en: creators
+комуз = KEEP
+сыбызгы = KEEP
+сом = en: som
+Юнусалиева 80 = en: 80 Yunusalieva St
+Бишкек
+Иссык-Куль = ky: Ысык-Көл; en: Issyk-Kul
+Ташкент
+Алматы
