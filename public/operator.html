@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Оператор · ololo live</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap&subset=cyrillic,cyrillic-ext" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=6">
+<link rel="stylesheet" href="/style.css?v=8">
 <link rel="icon" href="/brand/mark.png">
 </head>
 <body class="operator">
@@ -25,9 +25,11 @@
 <section id="op" aria-label="Оператор">
   <div class="col">
     <div class="row">
+      <button class="btn take" id="takeover" hidden>Основной экран</button>
       <button class="btn" id="mic">Старт</button>
       <button class="btn sec" id="clear">Очистить экран</button>
     </div>
+    <div class="role" id="role"></div>
     <div class="lvlrow"><div class="lvlbar"><i id="lvl"></i></div><span id="lvlTxt">звук выключен</span></div>
     <div id="stat">Зрителей <b id="sV">0</b> · распознавание <b id="sA">off</b> · задержка <b id="sMs">–</b></div>
     <div id="cost" aria-live="off">
@@ -70,6 +72,6 @@
 </main>
 <button id="back">Түз эфирге ↓</button>
 <footer>Держите вкладку открытой во время эфира</footer>
-<script src="/app.js?v=7"></script>
+<script src="/app.js?v=8"></script>
 </body>
 </html>

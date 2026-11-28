@@ -58,6 +58,7 @@ const state = {
 };
 const viewers = new Set();
 let operator = null, opGrace = null;
+const ops = new Set();   // every authenticated operator screen; `operator` is the main one
 let asr = null;
 
 // ---------- static ----------
@@ -93,10 +94,10 @@ function send(ws, obj) { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stri
 function broadcast(obj) {
   const msg = JSON.stringify(obj);
   for (const ws of viewers) if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount < 1 << 20) ws.send(msg);
-  if (operator) operator.readyState === WebSocket.OPEN && operator.send(msg);
+  for (const o of ops) if (o.readyState === WebSocket.OPEN) o.send(msg);
 }
 function stats() {
-  if (operator) send(operator, { type: 'stats', viewers: viewers.size, engine: state.engine, asr: asr ? asr.status : 'off', cost: costView(), audio: audioStat(),
+  for (const o of ops) send(o, { type: 'stats', role: o === operator ? 'main' : 'standby', screens: ops.size, viewers: viewers.size, engine: state.engine, asr: asr ? asr.status : 'off', cost: costView(), audio: audioStat(),
     keys: { anthropic: !!ANTHROPIC_API_KEY, soniox: !!SONIOX_API_KEY, elevenlabs: !!ELEVENLABS_API_KEY } });
 }
 setInterval(stats, 3000);
@@ -109,14 +110,20 @@ wss.on('connection', (ws, req) => {
   const isOp = url.searchParams.get('role') === 'operator';
   if (isOp) {
     if (OPERATOR_KEY && url.searchParams.get('key') !== OPERATOR_KEY) { send(ws, { type: 'error', error: 'bad_key' }); return ws.close(4001, 'bad key'); }
-    if (operator && operator !== ws) { ev('operator replaced by', req.socket.remoteAddress || '?', (req.headers['user-agent'] || '').slice(0, 60)); const old = operator; send(old, { type: 'error', error: 'replaced' }); setTimeout(() => old.close(4002, 'replaced'), 400); }
-    if (opGrace) { clearTimeout(opGrace); opGrace = null; opReconnects++; }
-    operator = ws; ev('operator connected', (req.headers['x-forwarded-for'] || '').split(',')[0], (req.headers['user-agent'] || '').slice(0, 60));
+    ws.who = (req.headers['x-forwarded-for'] || '').split(',')[0] + ' ' + (req.headers['user-agent'] || '').slice(0, 40);
+    ops.add(ws);
     send(ws, { type: 'init', segs: state.segs.slice(-80), partial: state.partial, glossary: state.glossary, srcHint: state.srcHint, engine: state.engine });
-    ws.on('message', (data, isBinary) => { if (operator === ws) onOperator(data, isBinary); });   // ignore a replaced tab
+    if (!operator) makeMain(ws, 'connected'); else { send(ws, { type: 'role', role: 'standby' }); ev('standby screen connected', ws.who); }
+    ws.on('message', (data, isBinary) => {
+      if (operator === ws) return onOperator(data, isBinary);
+      if (isBinary) return;   // standby screens never send audio to the recogniser
+      let m; try { m = JSON.parse(data.toString()); } catch { return; }
+      if (m.type === 'takeover') makeMain(ws, 'took over');
+    });
     ws.on('close', (code) => {
-      ev('operator closed', code, operator === ws ? '(current)' : '(old)');
-      if (operator !== ws) return;
+      ops.delete(ws);
+      ev('operator screen closed', code, operator === ws ? '(main)' : '(standby)');
+      if (operator !== ws) return stats();
       operator = null;
       // keep recognition alive for a short network blip; stop only if the operator is really gone
       clearTimeout(opGrace); opGrace = setTimeout(() => { opGrace = null; if (!operator) stopAsr(); }, 20000);
@@ -135,6 +142,15 @@ function audioStat() {
   return { flowing: fresh, kbps: fresh ? Math.round(audioIn.rate / 1000 * 8) : 0, level: fresh ? audioIn.level : 0 };
 }
 setInterval(() => { audioIn.rate = audioIn.bytes / 2; audioIn.level = Math.round(audioIn.peak / 327.67); audioIn.bytes = 0; audioIn.peak = 0; }, 2000);
+function makeMain(ws, why) {
+  const old = operator;
+  if (opGrace) { clearTimeout(opGrace); opGrace = null; opReconnects++; }
+  operator = ws;
+  if (old && old !== ws) send(old, { type: 'role', role: 'standby' });
+  send(ws, { type: 'role', role: 'main' });
+  ev('main screen ' + why, ws.who);
+  stats();
+}
 function onOperator(data, isBinary) {
   if (isBinary) {
     audioIn.bytes += data.length; audioIn.lastAt = Date.now();

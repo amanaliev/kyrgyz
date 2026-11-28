@@ -47,7 +47,7 @@ function upsert(s) {
 }
 
 // ---------- connection ----------
-let retry = 0, drops = 0, replaced = false;
+let retry = 0, drops = 0, replaced = false, role = '';
 function connect() {
   const key = store.get('opkey', '');
   const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws' + (isOp ? '?role=operator&key=' + encodeURIComponent(key) : '');
@@ -63,7 +63,8 @@ function connect() {
     else if (m.type === 'seg') { upsert(m.seg); if (m.seg && m.seg.st === 'pending') partial = ''; render(); if (isOp) opStats(); }
     else if (m.type === 'partial') { partial = m.text || ''; render(); }
     else if (m.type === 'clear') { segs.clear(); partial = ''; render(true); }
-    else if (m.type === 'stats' && isOp) opStats(m);
+    else if (m.type === 'role' && isOp) applyRole(m.role);
+    else if (m.type === 'stats' && isOp) { if (m.role && m.role !== role) applyRole(m.role); opStats(m); }
     else if (m.type === 'error' && isOp) { if (m.error === 'bad_key') { document.body.classList.add('locked'); $('warn').textContent = 'Неверный ключ'; } else { replaced = true; $('warn').textContent = 'Пульт открыли на другом компьютере или в другой вкладке. Этот отключен — обновите страницу, чтобы забрать управление'; stop(true); } }
   };
   ws.onclose = ev => {
@@ -76,6 +77,17 @@ function connect() {
 
 // ---------- operator ----------
 let audioCtx = null, stream = null, node = null, running = false;
+function applyRole(r) {
+  role = r;
+  const standby = r === 'standby';
+  if (standby && running) stop(true);
+  $('mic').disabled = standby;
+  $('takeover').hidden = !standby;
+  $('role').textContent = standby ? 'Резервный экран: смотрит, но не управляет' : 'Основной экран: управляет эфиром';
+  $('role').className = 'role' + (standby ? ' standby' : '');
+  if (standby) $('warn').textContent = 'Эфиром управляет другой экран. Нажмите «Основной экран», чтобы забрать управление';
+  else if (/другой экран/.test($('warn').textContent)) $('warn').textContent = '';
+}
 function sendJSON(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 function sendConfig() { if (!isOp) return; sendJSON({ type: 'config', glossary: $('gloss').value, srcHint: $('srcHint').value, engine: $('engine').value }); }
 function applyInit(m) { if (m.glossary && !$('gloss').value) $('gloss').value = m.glossary; }
@@ -145,6 +157,7 @@ if (isOp) {
   $('keyBox').addEventListener('submit', e => { e.preventDefault(); store.set('opkey', $('keyIn').value.trim()); document.body.classList.remove('locked'); $('warn').textContent = ''; if (ws) ws.close(); else connect(); });
   $('mic').addEventListener('click', () => running ? stop() : start());
   $('clear').addEventListener('click', () => sendJSON({ type: 'clear' }));
+  $('takeover').addEventListener('click', () => sendJSON({ type: 'takeover' }));
   $('costReset').addEventListener('click', () => sendJSON({ type: 'resetCost' }));
   $('typeForm').addEventListener('submit', e => { e.preventDefault(); const v = $('typeIn').value.trim(); $('typeIn').value = ''; if (v) sendJSON({ type: 'text', text: v }); });
   for (const id of ['srcHint', 'engine', 'dev']) { $(id).value = store.get(id, $(id).value) || $(id).value; $(id).addEventListener('change', () => { store.set(id, $(id).value); sendConfig(); if (running && id !== 'dev') sendJSON({ type: 'start', force: true }); if (running && id === 'dev') { stop(); start(); } }); }

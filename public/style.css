@@ -87,3 +87,7 @@ body.screen #top,body.screen #bot{padding-right:270px}
 .lvlrow{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--mute)}
 .lvlbar{flex:0 0 140px;height:10px;border-radius:5px;background:#262626;overflow:hidden}
 .lvlbar i{display:block;height:100%;width:0;background:#555;transition:width .3s}
+.btn.take{background:var(--orange);color:#0a0a0a;font-size:18px;padding:0 26px}
+.btn:disabled{opacity:.35;cursor:not-allowed}
+.role{font-size:14px;font-weight:700;color:var(--sun)}
+.role.standby{color:var(--orange)}
