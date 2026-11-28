@@ -47,7 +47,7 @@ function upsert(s) {
 }
 
 // ---------- connection ----------
-let retry = 0, drops = 0;
+let retry = 0, drops = 0, replaced = false;
 function connect() {
   const key = store.get('opkey', '');
   const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws' + (isOp ? '?role=operator&key=' + encodeURIComponent(key) : '');
@@ -64,12 +64,12 @@ function connect() {
     else if (m.type === 'partial') { partial = m.text || ''; render(); }
     else if (m.type === 'clear') { segs.clear(); partial = ''; render(true); }
     else if (m.type === 'stats' && isOp) opStats(m);
-    else if (m.type === 'error' && isOp) { if (m.error === 'bad_key') { document.body.classList.add('locked'); $('warn').textContent = 'Неверный ключ'; } else { $('warn').textContent = 'Пульт открыли на другом компьютере или в другой вкладке. Этот отключен — обновите страницу, чтобы забрать управление'; stop(true); } }
+    else if (m.type === 'error' && isOp) { if (m.error === 'bad_key') { document.body.classList.add('locked'); $('warn').textContent = 'Неверный ключ'; } else { replaced = true; $('warn').textContent = 'Пульт открыли на другом компьютере или в другой вкладке. Этот отключен — обновите страницу, чтобы забрать управление'; stop(true); } }
   };
   ws.onclose = ev => {
     setLive(false, isOp ? 'Нет связи, переподключаюсь' : 'Байланыш үзүлдү, кайра туташууда…');
-    if (isOp && ev.code !== 4001 && ev.code !== 4002) { drops++; $('warn').textContent = `Связь с сервером прерывалась ${drops} раз(а). Если часто — проверьте Wi-Fi или подключите ноутбук через телефон`; }
-    if (isOp && (ev.code === 4001 || ev.code === 4002)) return;
+    if (isOp && !replaced && ev.code !== 4001 && ev.code !== 4002) { drops++; $('warn').textContent = `Связь с сервером прерывалась ${drops} раз(а). Если часто — проверьте Wi-Fi или подключите ноутбук через телефон`; }
+    if (isOp && (replaced || ev.code === 4001 || ev.code === 4002)) { setLive(false, replaced ? 'Пульт открыт в другом месте' : 'Неверный ключ'); return; }
     setTimeout(connect, Math.min(10000, 800 * 2 ** retry++));
   };
 }

@@ -109,7 +109,7 @@ wss.on('connection', (ws, req) => {
   const isOp = url.searchParams.get('role') === 'operator';
   if (isOp) {
     if (OPERATOR_KEY && url.searchParams.get('key') !== OPERATOR_KEY) { send(ws, { type: 'error', error: 'bad_key' }); return ws.close(4001, 'bad key'); }
-    if (operator && operator !== ws) { ev('operator replaced by', req.socket.remoteAddress || '?', (req.headers['user-agent'] || '').slice(0, 60)); send(operator, { type: 'error', error: 'replaced' }); operator.close(4002, 'replaced'); }
+    if (operator && operator !== ws) { ev('operator replaced by', req.socket.remoteAddress || '?', (req.headers['user-agent'] || '').slice(0, 60)); const old = operator; send(old, { type: 'error', error: 'replaced' }); setTimeout(() => old.close(4002, 'replaced'), 400); }
     if (opGrace) { clearTimeout(opGrace); opGrace = null; opReconnects++; }
     operator = ws; ev('operator connected', (req.headers['x-forwarded-for'] || '').split(',')[0], (req.headers['user-agent'] || '').slice(0, 60));
     send(ws, { type: 'init', segs: state.segs.slice(-80), partial: state.partial, glossary: state.glossary, srcHint: state.srcHint, engine: state.engine });
