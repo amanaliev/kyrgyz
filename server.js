@@ -21,6 +21,10 @@ const RESIDENTS_GLOSSARY = readGloss('glossary-residents.txt');
 const asrGlossary = () => [state.glossary, BASE_GLOSSARY].filter(Boolean).join('\n');
 const fullGlossary = () => [state.glossary, BASE_GLOSSARY, RESIDENTS_GLOSSARY].filter(Boolean).join('\n');
 
+process.on('uncaughtException', e => console.error('uncaught', e && e.stack || e));
+process.on('unhandledRejection', e => console.error('unhandled', e && e.stack || e));
+const BOOT = Date.now();
+let opReconnects = 0;
 if (!OPERATOR_KEY) console.warn('WARNING: OPERATOR_KEY is empty, operator page is open to anyone');
 
 // ---------- cost tracking (estimates from public tariffs, USD) ----------
@@ -50,14 +54,14 @@ const state = {
   engine: SONIOX_API_KEY ? 'soniox' : 'elevenlabs',
 };
 const viewers = new Set();
-let operator = null;
+let operator = null, opGrace = null;
 let asr = null;
 
 // ---------- static ----------
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.svg': 'image/svg+xml' };
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
-  if (url.pathname === '/health') { res.writeHead(200); return res.end('ok'); }
+  if (url.pathname === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, uptimeSec: Math.round((Date.now() - BOOT) / 1000), operator: !!operator, asr: asr ? asr.status : 'off', engine: state.engine, viewers: viewers.size, opReconnects })); }
   const isQuizHost = /^creapark\./.test(req.headers.host || '');
   let p = url.pathname;
   if (isQuizHost && p === '/') p = '/quiz/index.html';
@@ -97,15 +101,23 @@ setInterval(() => { for (const ws of wss.clients) { if (ws.alive === false) { ws
 
 wss.on('connection', (ws, req) => {
   ws.alive = true; ws.on('pong', () => { ws.alive = true; });
+  ws.on('error', e => console.error('ws error', e.message));
   const url = new URL(req.url, 'http://x');
   const isOp = url.searchParams.get('role') === 'operator';
   if (isOp) {
     if (OPERATOR_KEY && url.searchParams.get('key') !== OPERATOR_KEY) { send(ws, { type: 'error', error: 'bad_key' }); return ws.close(4001, 'bad key'); }
-    if (operator && operator !== ws) { send(operator, { type: 'error', error: 'replaced' }); operator.close(4002, 'replaced'); }
-    operator = ws;
+    if (operator && operator !== ws) { console.log('operator replaced by a new connection'); send(operator, { type: 'error', error: 'replaced' }); operator.close(4002, 'replaced'); }
+    if (opGrace) { clearTimeout(opGrace); opGrace = null; opReconnects++; }
+    operator = ws; console.log('operator connected');
     send(ws, { type: 'init', segs: state.segs.slice(-80), partial: state.partial, glossary: state.glossary, srcHint: state.srcHint, engine: state.engine });
-    ws.on('message', (data, isBinary) => onOperator(data, isBinary));
-    ws.on('close', () => { if (operator === ws) { operator = null; stopAsr(); } });
+    ws.on('message', (data, isBinary) => { if (operator === ws) onOperator(data, isBinary); });   // ignore a replaced tab
+    ws.on('close', (code) => {
+      console.log('operator closed', code);
+      if (operator !== ws) return;
+      operator = null;
+      // keep recognition alive for a short network blip; stop only if the operator is really gone
+      clearTimeout(opGrace); opGrace = setTimeout(() => { opGrace = null; if (!operator) stopAsr(); }, 20000);
+    });
     stats();
   } else {
     viewers.add(ws);
@@ -122,7 +134,10 @@ function onOperator(data, isBinary) {
     if (typeof m.glossary === 'string') state.glossary = m.glossary.slice(0, 8000);
     if (['auto', 'ru', 'en', 'ky'].includes(m.srcHint)) state.srcHint = m.srcHint;
     if (['soniox', 'elevenlabs'].includes(m.engine)) state.engine = m.engine;
-  } else if (m.type === 'start') { startAsr(); }
+  } else if (m.type === 'start') {
+    const healthy = asr && !asr.closed && asr.engine === state.engine && /listening|connecting/.test(asr.status);
+    if (m.force || !healthy) startAsr();
+  }
   else if (m.type === 'stop') { stopAsr(); }
   else if (m.type === 'text' && typeof m.text === 'string') { commitSegment(m.text, state.srcHint === 'auto' ? '' : state.srcHint); }
   else if (m.type === 'resetCost') { cost = freshCost(); }
@@ -149,14 +164,23 @@ function glossaryTerms() {
   }
   return [...terms].filter(t => t.length <= 50).slice(0, 100);
 }
+let asrFails = [];
 function stopAsr() { if (asr) { asr.close(); asr = null; } setPartial(''); }
+function asrDropped(a, why) {
+  if (a.closed || asr !== a) return;
+  console.log('asr dropped', a.engine, why);
+  asrFails = asrFails.filter(t => Date.now() - t < 60000); asrFails.push(Date.now());
+  if (asrFails.length > 6) { a.status = 'остановлено: ' + why + ' (много ошибок подряд)'; return; }
+  a.closed = true;
+  setTimeout(() => { if (asr === a && (operator || opGrace)) { asr = a.engine === 'elevenlabs' ? elevenAsr() : sonioxAsr(true); } }, 800);
+}
 function startAsr() {
   stopAsr();
   asr = state.engine === 'elevenlabs' ? elevenAsr() : sonioxAsr(true);
 }
 
 function sonioxAsr(withContext) {
-  const a = { status: 'connecting', closed: false };
+  const a = { status: 'connecting', closed: false, engine: 'soniox' };
   if (!SONIOX_API_KEY) { a.status = 'no SONIOX_API_KEY'; a.audio = () => {}; a.close = () => {}; return a; }
   const ws = new WebSocket('wss://stt-rt.soniox.com/transcribe-websocket', { headers: { Authorization: `Bearer ${SONIOX_API_KEY}` } });
   let finalBuf = '', langCount = {}, pending = [];
@@ -200,7 +224,7 @@ function sonioxAsr(withContext) {
     setPartial((finalBuf + nonFinal).trim());
     if (r.finished) a.status = 'finished';
   });
-  ws.on('close', (code) => { if (!a.closed) { if (!a.failed) a.status = 'closed ' + code; flush(); } });
+  ws.on('close', (code) => { if (!a.closed) { if (!a.failed) a.status = 'closed ' + code; flush(); if (!a.failed) asrDropped(a, 'soniox closed ' + code); } });
   ws.on('error', e => { a.status = 'error ' + e.message; console.error('soniox ws', e.message); });
   a.audio = buf => { if (ws.readyState === WebSocket.OPEN) { ws.send(buf); cost.sec.soniox += buf.length / 32000; } else if (ws.readyState === WebSocket.CONNECTING && pending.length < 50) { pending.push(buf); cost.sec.soniox += buf.length / 32000; } };
   a.close = () => { a.closed = true; try { if (ws.readyState === WebSocket.OPEN) ws.send(''); setTimeout(() => ws.close(), 1500); } catch {} flush(); };
@@ -208,7 +232,7 @@ function sonioxAsr(withContext) {
 }
 
 function elevenAsr() {
-  const a = { status: 'connecting', closed: false };
+  const a = { status: 'connecting', closed: false, engine: 'elevenlabs' };
   if (!ELEVENLABS_API_KEY) { a.status = 'no ELEVENLABS_API_KEY'; a.audio = () => {}; a.close = () => {}; return a; }
   const q = new URLSearchParams({ model_id: ELEVENLABS_MODEL, audio_format: 'pcm_16000', commit_strategy: 'vad', include_language_detection: 'true' });
   if (state.srcHint === 'auto') { if (ELEVENLABS_MODEL !== 'scribe_v2_realtime') q.set('multilang_mode', 'true'); }
@@ -227,7 +251,7 @@ function elevenAsr() {
     else if (r.message_type === 'committed_transcript') { setPartial(''); commitSegment(r.text || '', state.srcHint === 'auto' ? '' : state.srcHint); }
     else if (r.error) { a.status = r.message_type + ': ' + r.error; console.error('elevenlabs', r.message_type, r.error); }
   });
-  ws.on('close', code => { if (!a.closed) a.status = 'closed ' + code; });
+  ws.on('close', code => { if (!a.closed) { a.status = 'closed ' + code; asrDropped(a, 'elevenlabs closed ' + code); } });
   ws.on('error', e => { a.status = 'error ' + e.message; });
   a.audio = buf => { if (ws.readyState === WebSocket.OPEN) { sendAudio(buf); cost.sec.elevenlabs += buf.length / 32000; } else if (ws.readyState === WebSocket.CONNECTING && pending.length < 50) { pending.push(buf); cost.sec.elevenlabs += buf.length / 32000; } };
   a.close = () => { a.closed = true; try { ws.close(); } catch {} };

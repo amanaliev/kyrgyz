@@ -96,6 +96,7 @@ export function attachQuiz(server, { dir, operatorKey }) {
 
   wss.on('connection', (ws, req, url) => {
     ws.alive = true; ws.on('pong', () => { ws.alive = true; });
+    ws.on('error', () => {});
     const isHost = url.searchParams.get('role') === 'host';
     if (isHost) {
       if (operatorKey && url.searchParams.get('key') !== operatorKey) { send(ws, { type: 'error', error: 'bad_key' }); return ws.close(4001); }

@@ -47,13 +47,16 @@ function upsert(s) {
 }
 
 // ---------- connection ----------
-let retry = 0;
+let retry = 0, drops = 0;
 function connect() {
   const key = store.get('opkey', '');
   const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws' + (isOp ? '?role=operator&key=' + encodeURIComponent(key) : '');
   ws = new WebSocket(url);
   ws.binaryType = 'arraybuffer';
-  ws.onopen = () => { retry = 0; setLive(true, isOp ? 'Связь есть' : 'Түз эфир'); if (isOp) sendConfig(); };
+  ws.onopen = () => {
+    retry = 0; setLive(true, isOp ? 'Связь есть' : 'Түз эфир');
+    if (isOp) { sendConfig(); if (running) sendJSON({ type: 'start' }); }   // resume recognition after a reconnect
+  };
   ws.onmessage = e => {
     let m; try { m = JSON.parse(e.data) } catch { return }
     if (m.type === 'init') { segs.clear(); (m.segs || []).forEach(upsert); partial = m.partial || ''; if (isOp) applyInit(m); render(true); }
@@ -61,10 +64,11 @@ function connect() {
     else if (m.type === 'partial') { partial = m.text || ''; render(); }
     else if (m.type === 'clear') { segs.clear(); partial = ''; render(true); }
     else if (m.type === 'stats' && isOp) opStats(m);
-    else if (m.type === 'error' && isOp) { if (m.error === 'bad_key') { document.body.classList.add('locked'); $('warn').textContent = 'Неверный ключ'; } else $('warn').textContent = 'Пульт открыт в другой вкладке'; }
+    else if (m.type === 'error' && isOp) { if (m.error === 'bad_key') { document.body.classList.add('locked'); $('warn').textContent = 'Неверный ключ'; } else { $('warn').textContent = 'Пульт открыли на другом компьютере или в другой вкладке. Этот отключен — обновите страницу, чтобы забрать управление'; stop(true); } }
   };
   ws.onclose = ev => {
     setLive(false, isOp ? 'Нет связи, переподключаюсь' : 'Байланыш үзүлдү, кайра туташууда…');
+    if (isOp && ev.code !== 4001 && ev.code !== 4002) { drops++; $('warn').textContent = `Связь с сервером прерывалась ${drops} раз(а). Если часто — проверьте Wi-Fi или подключите ноутбук через телефон`; }
     if (isOp && (ev.code === 4001 || ev.code === 4002)) return;
     setTimeout(connect, Math.min(10000, 800 * 2 ** retry++));
   };
@@ -121,13 +125,13 @@ async function start() {
     node = new AudioWorkletNode(audioCtx, 'pcm-tap');
     node.port.onmessage = e => { if (ws && ws.readyState === 1 && ws.bufferedAmount < 512000) ws.send(e.data); };
     src.connect(node);
-    sendConfig(); sendJSON({ type: 'start' });
+    sendConfig(); sendJSON({ type: 'start', force: true });
     running = true; $('mic').textContent = 'Стоп'; $('mic').classList.add('stop');
     listDevices();
   } catch (e) { $('warn').textContent = 'Микрофон не запустился: ' + (e.message || e); stop(); }
 }
-function stop() {
-  sendJSON({ type: 'stop' });
+function stop(local) {
+  if (!local) sendJSON({ type: 'stop' });
   try { node && node.disconnect(); } catch {}
   try { stream && stream.getTracks().forEach(t => t.stop()); } catch {}
   try { audioCtx && audioCtx.close(); } catch {}
@@ -141,7 +145,7 @@ if (isOp) {
   $('clear').addEventListener('click', () => sendJSON({ type: 'clear' }));
   $('costReset').addEventListener('click', () => sendJSON({ type: 'resetCost' }));
   $('typeForm').addEventListener('submit', e => { e.preventDefault(); const v = $('typeIn').value.trim(); $('typeIn').value = ''; if (v) sendJSON({ type: 'text', text: v }); });
-  for (const id of ['srcHint', 'engine', 'dev']) { $(id).value = store.get(id, $(id).value) || $(id).value; $(id).addEventListener('change', () => { store.set(id, $(id).value); sendConfig(); if (running && id !== 'dev') sendJSON({ type: 'start' }); if (running && id === 'dev') { stop(); start(); } }); }
+  for (const id of ['srcHint', 'engine', 'dev']) { $(id).value = store.get(id, $(id).value) || $(id).value; $(id).addEventListener('change', () => { store.set(id, $(id).value); sendConfig(); if (running && id !== 'dev') sendJSON({ type: 'start', force: true }); if (running && id === 'dev') { stop(); start(); } }); }
   $('gloss').value = store.get('gloss', '');
   let gT; $('gloss').addEventListener('input', () => { store.set('gloss', $('gloss').value); clearTimeout(gT); gT = setTimeout(sendConfig, 600); });
   listDevices();
