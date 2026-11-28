@@ -17,9 +17,10 @@ export function attachQuiz(server, { dir, operatorKey }) {
   const ranked = () => [...players.values()].filter(p => p.name).sort((a, b) => b.score - a.score || a.joinedAt - b.joinedAt);
   const top = n => ranked().slice(0, n).map((p, i) => ({ rank: i + 1, name: p.name, score: p.score }));
 
+  const lobbyNames = () => ranked().filter(p => p.sockets.size).slice(0, 200).map(p => p.name);
   function publicState() {
     const q = QUIZ.questions[st.qi];
-    const s = { type: 'state', phase: st.phase, now: Date.now(), total: QUIZ.questions.length, players: [...players.values()].filter(p => p.name).length, title: QUIZ.title };
+    const s = { type: 'state', phase: st.phase, now: Date.now(), total: QUIZ.questions.length, players: [...players.values()].filter(p => p.name && (st.phase !== 'lobby' || p.sockets.size)).length, title: QUIZ.title };
     if (q && (st.phase === 'question' || st.phase === 'reveal')) {
       s.q = { i: st.qi, text: q.q, a: q.a, endsAt: st.endsAt, seconds: SECONDS };
       s.answered = st.answers.size;
@@ -42,7 +43,7 @@ export function attachQuiz(server, { dir, operatorKey }) {
     const s = JSON.stringify(publicState());
     for (const ws of wss.clients) if (ws.readyState === WebSocket.OPEN) ws.send(s);
     for (const p of players.values()) { const me = personal(p); for (const ws of p.sockets) send(ws, me); }
-    for (const h of hosts) send(h, { type: 'lobby', names: ranked().slice(0, 200).map(p => p.name) });
+    for (const h of hosts) send(h, { type: 'lobby', names: lobbyNames() });
   }
   // throttle lobby/answer-count updates when many people join at once
   let pending = null;
@@ -101,7 +102,7 @@ export function attachQuiz(server, { dir, operatorKey }) {
     }
     let me = null;
     send(ws, publicState());
-    if (isHost) send(ws, { type: 'lobby', names: ranked().slice(0, 200).map(p => p.name) });
+    if (isHost) send(ws, { type: 'lobby', names: lobbyNames() });
     ws.on('message', raw => {
       let m; try { m = JSON.parse(raw.toString()); } catch { return; }
       if (isHost) {
@@ -130,7 +131,7 @@ export function attachQuiz(server, { dir, operatorKey }) {
         if (st.answers.size >= active) setTimeout(reveal, 600); else soon();
       }
     });
-    ws.on('close', () => { if (me) me.sockets.delete(ws); });
+    ws.on('close', () => { if (me) { me.sockets.delete(ws); if (st.phase === 'lobby') soon(); } });
   });
   setInterval(() => { for (const ws of wss.clients) { if (ws.alive === false) { ws.terminate(); continue; } ws.alive = false; ws.ping(); } }, 25000);
 }
