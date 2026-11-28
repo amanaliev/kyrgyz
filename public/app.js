@@ -94,6 +94,7 @@ function applyInit(m) { if (m.glossary && !$('gloss').value) $('gloss').value = 
 function opStats(m) {
   if (m) {
     $('sV').textContent = m.viewers; $('sA').textContent = m.asr;
+    if (typeof m.transcript === 'number') $('tCount').textContent = '· ' + m.transcript + ' фраз сохранено';
     if (m.audio) { const lv = m.audio.level; $('lvl').style.width = Math.min(100, lv) + '%'; $('lvl').style.background = !m.audio.flowing ? '#555' : lv < 3 ? '#ef4a23' : '#bcd858';
       $('lvlTxt').textContent = !m.audio.flowing ? (running ? 'звук не доходит до сервера' : 'звук выключен') : lv < 3 ? 'тишина: проверьте источник звука и громкость' : 'звук идет на сервер'; }
     const miss = Object.entries(m.keys || {}).filter(([, v]) => !v).map(([k]) => k);
@@ -158,6 +159,7 @@ if (isOp) {
   $('mic').addEventListener('click', () => running ? stop() : start());
   $('clear').addEventListener('click', () => sendJSON({ type: 'clear' }));
   $('takeover').addEventListener('click', () => sendJSON({ type: 'takeover' }));
+  document.querySelectorAll('.dl a').forEach(el => el.addEventListener('click', e => { e.preventDefault(); location.href = '/transcript?lang=' + el.dataset.lang + '&key=' + encodeURIComponent(store.get('opkey', '')); }));
   $('costReset').addEventListener('click', () => sendJSON({ type: 'resetCost' }));
   $('typeForm').addEventListener('submit', e => { e.preventDefault(); const v = $('typeIn').value.trim(); $('typeIn').value = ''; if (v) sendJSON({ type: 'text', text: v }); });
   for (const id of ['srcHint', 'engine', 'dev']) { $(id).value = store.get(id, $(id).value) || $(id).value; $(id).addEventListener('change', () => { store.set(id, $(id).value); sendConfig(); if (running && id !== 'dev') sendJSON({ type: 'start', force: true }); if (running && id === 'dev') { stop(); start(); } }); }

@@ -65,7 +65,16 @@ let asr = null;
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.svg': 'image/svg+xml' };
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
-  if (url.pathname === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, uptimeSec: Math.round((Date.now() - BOOT) / 1000), operator: !!operator, asr: asr ? asr.status : 'off', engine: state.engine, viewers: viewers.size, opReconnects, audio: audioStat(), events: url.searchParams.has('debug') ? events : undefined })); }
+  if (url.pathname === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, uptimeSec: Math.round((Date.now() - BOOT) / 1000), operator: !!operator, asr: asr ? asr.status : 'off', engine: state.engine, viewers: viewers.size, opReconnects, transcript: transcript.length, audio: audioStat(), events: url.searchParams.has('debug') ? events : undefined })); }
+  if (url.pathname === '/transcript') {
+    if (OPERATOR_KEY && url.searchParams.get('key') !== OPERATOR_KEY) { res.writeHead(403); return res.end('forbidden'); }
+    const fmt = url.searchParams.get('format') === 'json' ? 'json' : 'txt';
+    const lang = ['all', 'orig', 'ky', 'ru', 'en'].includes(url.searchParams.get('lang')) ? url.searchParams.get('lang') : 'all';
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get('day') || '') ? url.searchParams.get('day') : '';
+    const x = transcriptExport(fmt, lang, day);
+    res.writeHead(200, { 'content-type': x.type, 'content-disposition': `attachment; filename="transcript${day ? '-' + day : ''}-${lang}.${fmt}"`, 'cache-control': 'no-store' });
+    return res.end(x.body);
+  }
   const isQuizHost = /^creapark\./.test(req.headers.host || '');
   let p = url.pathname;
   if (isQuizHost && p === '/') p = '/quiz/index.html';
@@ -97,7 +106,7 @@ function broadcast(obj) {
   for (const o of ops) if (o.readyState === WebSocket.OPEN) o.send(msg);
 }
 function stats() {
-  for (const o of ops) send(o, { type: 'stats', role: o === operator ? 'main' : 'standby', screens: ops.size, viewers: viewers.size, engine: state.engine, asr: asr ? asr.status : 'off', cost: costView(), audio: audioStat(),
+  for (const o of ops) send(o, { type: 'stats', role: o === operator ? 'main' : 'standby', screens: ops.size, viewers: viewers.size, engine: state.engine, asr: asr ? asr.status : 'off', cost: costView(), audio: audioStat(), transcript: transcript.length,
     keys: { anthropic: !!ANTHROPIC_API_KEY, soniox: !!SONIOX_API_KEY, elevenlabs: !!ELEVENLABS_API_KEY } });
 }
 setInterval(stats, 3000);
@@ -171,6 +180,40 @@ function onOperator(data, isBinary) {
   else if (m.type === 'resetCost') { cost = freshCost(); }
   else if (m.type === 'clear') { state.segs = []; state.partial = ''; broadcast({ type: 'clear' }); }
   stats();
+}
+
+// ---------- full transcript of the event (kept separately from the on-screen window) ----------
+const DATA_DIR = process.env.DATA_DIR || path.join(__dir, 'data');
+try { fs.mkdirSync(DATA_DIR, { recursive: true }); } catch {}
+const dayKey = () => new Date(Date.now() + 6 * 3600e3).toISOString().slice(0, 10);   // Bishkek date
+const transcriptFile = d => path.join(DATA_DIR, `transcript-${d}.jsonl`);
+const transcript = [];
+try {   // reload what was saved before a restart (survives redeploys only if DATA_DIR is a Render disk)
+  for (const f of fs.readdirSync(DATA_DIR).filter(f => /^transcript-.*\.jsonl$/.test(f)).sort())
+    for (const line of fs.readFileSync(path.join(DATA_DIR, f), 'utf8').split('\n')) { if (line.trim()) try { transcript.push(JSON.parse(line)); } catch {} }
+  if (transcript.length) console.log('transcript restored', transcript.length);
+} catch {}
+function saveToTranscript(seg) {
+  const row = { id: seg.id, t: seg.t, src: seg.src, orig: seg.orig, ky: seg.ky || '', ru: seg.ru || '', en: seg.en || '' };
+  transcript.push(row); if (transcript.length > 50000) transcript.shift();
+  fs.appendFile(transcriptFile(dayKey()), JSON.stringify(row) + '\n', () => {});
+}
+function transcriptExport(fmt, lang, day) {
+  const rows = transcript.filter(r => !day || new Date(r.t + 6 * 3600e3).toISOString().slice(0, 10) === day).sort((a, b) => a.t - b.t);
+  if (fmt === 'json') return { type: 'application/json', body: JSON.stringify(rows, null, 1) };
+  const hhmm = t => new Date(t + 6 * 3600e3).toISOString().slice(11, 16);
+  const L = { ky: 'KY', ru: 'RU', en: 'EN' };
+  const langs = lang === 'all' ? ['ky', 'ru', 'en'] : [lang];
+  const n = rows.length, m10 = n % 10, m100 = n % 100;
+  const word = m100 > 10 && m100 < 20 ? 'фраз' : m10 === 1 ? 'фраза' : m10 > 1 && m10 < 5 ? 'фразы' : 'фраз';
+  const out = [`Текст эфира${day ? ' ' + day : ''} · ${n} ${word}`, ''];
+  for (const r of rows) {
+    if (lang === 'orig') { out.push(`[${hhmm(r.t)}] ${r.orig}`); continue; }
+    out.push(`[${hhmm(r.t)}] ${r.orig}`);
+    for (const l of langs) if (l !== r.src && r[l]) out.push(`   ${L[l]}: ${r[l]}`);
+    out.push('');
+  }
+  return { type: 'text/plain; charset=utf-8', body: out.join('\n') };
 }
 
 // ---------- partial throttle ----------
@@ -302,7 +345,7 @@ function pump() {
   while (inFlight < 4 && queue.length) {
     const seg = queue.shift(); inFlight++;
     translate(seg).catch(e => { seg.st = 'error'; seg.err = String(e.message || e).slice(0, 200); console.error('translate', seg.err); })
-      .finally(() => { inFlight--; seg.ms = Date.now() - seg.t; broadcast({ type: 'seg', seg }); pump(); });
+      .finally(() => { inFlight--; seg.ms = Date.now() - seg.t; saveToTranscript(seg); broadcast({ type: 'seg', seg }); pump(); });
   }
 }
 const SYSTEM = `You are the live text interpreter at a conference in Kyrgyzstan. Languages: Kyrgyz (ky), Russian (ru), English (en).
@@ -340,6 +383,7 @@ async function translate(seg) {
   const out = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1));
   if (['ru', 'en', 'ky'].includes(out.src)) seg.src = out.src;
   for (const l of ['ru', 'en', 'ky']) if (typeof out[l] === 'string') seg[l] = out[l].replace(/ё/g, 'е').replace(/Ё/g, 'Е');
+  if (seg.ky) seg.ky = seg.ky.replace(/[\p{L}'’]+/gu, w => /[а-яөүң]/i.test(w) ? w.replace(/ü/g, 'ү').replace(/Ü/g, 'Ү').replace(/ö/g, 'ө').replace(/Ö/g, 'Ө').replace(/ñ|ŋ/g, 'ң').replace(/Ñ|Ŋ/g, 'Ң') : w);
   seg.st = 'done';
 }
 

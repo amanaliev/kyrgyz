@@ -91,3 +91,5 @@ body.screen #top,body.screen #bot{padding-right:270px}
 .btn:disabled{opacity:.35;cursor:not-allowed}
 .role{font-size:14px;font-weight:700;color:var(--sun)}
 .role.standby{color:var(--orange)}
+.dl{font-size:14px;color:var(--mute);gap:10px}
+.dl a{color:var(--sun)}
