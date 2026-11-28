@@ -39,7 +39,7 @@ footer{font-size:13px;color:var(--mute);padding:6px 16px 10px;border-top:1px sol
 /* screen */
 body.screen #bot .seg{font-size:clamp(28px,3.6vw,52px)}
 body.screen #top .seg{font-size:clamp(18px,1.7vw,26px)}
-#qrbox{display:none;position:fixed;right:18px;top:70px;background:#fff;color:#111;padding:12px;border-radius:12px;text-align:center;font-size:14px;z-index:3;width:206px}
+#qrbox{display:none;position:fixed;right:18px;top:70px;background:#fff;color:#111;padding:12px;border-radius:12px;text-align:center;font-size:14px;z-index:3;width:230px}
 body.screen #qrbox{display:block}
 #qr img,#qr canvas{display:block;margin:0 auto 6px}
 /* operator */
@@ -61,10 +61,11 @@ body.operator #top{flex-basis:30%}
 @media(max-width:600px){header{padding:8px 10px}.chip{padding:0 11px}#bot .seg{font-size:22px}}
 #logo{height:28px;width:auto;display:block}
 body.screen #logo{height:44px}
-body.screen #top,body.screen #bot{padding-right:250px}
+body.screen #top,body.screen #bot{padding-right:270px}
 #mark{display:block;width:150px;height:150px;margin:0 auto 12px;background:#050505;border-radius:10px;padding:8px}
 #qrbox{background:#050505;color:var(--ink);border:1px solid var(--line)}
-#qr{background:#fff;padding:8px;border-radius:8px;margin-bottom:8px}
+#qr{background:#fff;padding:12px;border-radius:8px;margin-bottom:8px;display:flex;justify-content:center}
+#qr img,#qr canvas{margin:0!important;max-width:100%;height:auto}
 #cost{background:var(--top);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;color:var(--mute)}
 #cTotal{font-size:24px;color:var(--ink);font-weight:700}
 #cRows{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;margin-top:6px}
