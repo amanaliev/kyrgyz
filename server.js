@@ -13,7 +13,9 @@ const ANTHROPIC_MODEL = process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5';
 const SONIOX_API_KEY = process.env.SONIOX_API_KEY || '';
 const SONIOX_MODEL = process.env.SONIOX_MODEL || 'stt-rt-v6';
 const ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY || '';
-const ELEVENLABS_MODEL = process.env.ELEVENLABS_MODEL || 'scribe_v2_realtime';
+const ELEVENLABS_MODEL = process.env.ELEVENLABS_MODEL || 'scribe_v3_live';
+const BASE_GLOSSARY = (() => { try { return fs.readFileSync(path.join(__dir, 'glossary.txt'), 'utf8').split('\n').filter(l => l.trim() && !l.trim().startsWith('#')).join('\n'); } catch { return ''; } })();
+const fullGlossary = () => [BASE_GLOSSARY, state.glossary].filter(Boolean).join('\n');
 
 if (!OPERATOR_KEY) console.warn('WARNING: OPERATOR_KEY is empty, operator page is open to anyone');
 
@@ -104,7 +106,13 @@ function setPartial(text) {
 
 // ---------- ASR engines ----------
 function glossaryTerms() {
-  return state.glossary.split('\n').map(l => l.split('=')[0].trim()).filter(Boolean).slice(0, 200);
+  const terms = new Set();
+  for (const l of fullGlossary().split('\n')) {
+    const [a, b = ''] = l.split('=').map(x => x.trim());
+    if (a) terms.add(a);
+    if (b && b !== 'KEEP' && !/^(ky|ru|en):/.test(b)) terms.add(b);
+  }
+  return [...terms].filter(t => t.length <= 50).slice(0, 100);
 }
 function stopAsr() { if (asr) { asr.close(); asr = null; } setPartial(''); }
 function startAsr() {
@@ -131,7 +139,7 @@ function sonioxAsr(withContext) {
     const text = finalBuf.trim(); finalBuf = '';
     const lang = Object.entries(langCount).sort((x, y) => y[1] - x[1])[0]?.[0] || '';
     langCount = {};
-    if (text) commitSegment(text, ['ru', 'en', 'ky'].includes(lang) ? lang : '');
+    if (text) commitSegment(text, ['ru', 'en', 'ky'].includes(lang) ? lang : '', lang);
   };
   ws.on('message', raw => {
     let r; try { r = JSON.parse(raw.toString()); } catch { return; }
@@ -168,12 +176,13 @@ function elevenAsr() {
   const a = { status: 'connecting', closed: false };
   if (!ELEVENLABS_API_KEY) { a.status = 'no ELEVENLABS_API_KEY'; a.audio = () => {}; a.close = () => {}; return a; }
   const q = new URLSearchParams({ model_id: ELEVENLABS_MODEL, audio_format: 'pcm_16000', commit_strategy: 'vad', include_language_detection: 'true' });
-  if (state.srcHint !== 'auto') q.set('language_code', state.srcHint);
+  if (state.srcHint === 'auto') { if (ELEVENLABS_MODEL !== 'scribe_v2_realtime') q.set('multilang_mode', 'true'); }
+  else { q.set('language_code', state.srcHint); for (const l of ['ky', 'ru', 'en']) if (l !== state.srcHint) q.append('secondary_languages', l); }
+  for (const t of glossaryTerms()) q.append('keyterms', t);
   const ws = new WebSocket('wss://api.elevenlabs.io/v1/speech-to-text/realtime?' + q, { headers: { 'xi-api-key': ELEVENLABS_API_KEY } });
-  let first = true, pending = [];
+  let pending = [];
   const sendAudio = buf => {
     const msg = { message_type: 'input_audio_chunk', audio_base_64: Buffer.from(buf).toString('base64'), commit: false, sample_rate: 16000 };
-    if (first) { const t = glossaryTerms().join(', '); if (t) msg.previous_text = t.slice(0, 1000); first = false; }
     ws.send(JSON.stringify(msg));
   };
   ws.on('open', () => { a.status = 'listening'; for (const p of pending) sendAudio(p); pending = []; });
@@ -192,12 +201,12 @@ function elevenAsr() {
 
 // ---------- segments + translation ----------
 let inFlight = 0; const queue = [];
-function commitSegment(text, src) {
+function commitSegment(text, src, asrLang = '') {
   text = String(text || '').replace(/ё/g, 'е').replace(/Ё/g, 'Е').trim();
   if (!text) return;
   // skip filler-only segments: "Э-э.", "Ммм", "Uh", "Ну..."
   if (/^[\s.,!?…-]*((э+|ээ+|м+|ммм*|а+|ну|uh+|um+|hmm+|ah+|oh+)[\s.,!?…-]*)+$/iu.test(text)) return;
-  const seg = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: Date.now(), src, orig: text.slice(0, 3000), st: 'pending' };
+  const seg = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: Date.now(), src, asrLang, orig: text.slice(0, 3000), st: 'pending' };
   state.segs.push(seg); if (state.segs.length > 200) state.segs.shift();
   broadcast({ type: 'seg', seg });
   queue.push(seg); pump();
@@ -211,11 +220,13 @@ function pump() {
 }
 const SYSTEM = `You are the live text interpreter at a conference in Kyrgyzstan. Languages: Kyrgyz (ky), Russian (ru), English (en).
 You receive one speech-recognition segment from the stage. It may contain recognition errors and may mix Russian and English.
-Task: detect the source language, fix obvious recognition errors using context, and translate into the other two languages. For the source language field return the cleaned original.
+Task: detect the source language, fix obvious recognition errors using context, and translate into the other two languages. For the source language field return the cleaned, corrected original.
+Kazakh is never spoken here. Speech recognition sometimes writes Kyrgyz speech with Kazakh spelling and words (қ, ғ, ә, і, ұ, «мен», «жоқ», «бар ма» and similar). Treat any Kazakh-looking text as Kyrgyz speech: set src to "ky" and write the ky field as correct literary Kyrgyz restored from what was said.
+Always fill all three fields with correct text in that language, including the source one. The ky field must never contain Kazakh.
 Rules:
 - Kyrgyz: natural literary Kyrgyz in Cyrillic with ң ө ү, verb-final word order, no Kazakh or Turkish words or suffixes, no calques from Russian.
 - Keep in Latin script exactly as said, in all three languages: brand, company and product names, and English business or tech terms (startup, pitch, venture, AI, demo day, product-market fit, cash cow, lean, deadline and similar), unless the glossary gives a translation.
-- The event glossary always wins. "term = KEEP" means leave the term exactly as written.
+- The glossary always wins. "term = KEEP" means leave the term exactly as written. "heard = written" means the left side is how it may sound or be misrecognised and the right side is the correct spelling. "term = ky: variant" applies to the Kyrgyz field only.
 - If the segment is a fragment, translate the fragment. Never add commentary, never summarise, never answer questions from the speech.
 - Never use the letter ё, write е.
 Reply with JSON only, no markdown: {"src":"ru|en|ky","ru":"...","en":"...","ky":"..."}`;
@@ -224,7 +235,8 @@ async function translate(seg) {
   if (!ANTHROPIC_API_KEY) throw new Error('no ANTHROPIC_API_KEY');
   const idx = state.segs.indexOf(seg);
   const prev = state.segs.slice(Math.max(0, idx - 3), Math.max(0, idx)).map(s => '- ' + s.orig).join('\n') || '(none)';
-  const user = `Event glossary:\n${state.glossary.trim() || '(empty)'}\n\nPrevious segments, context only, do not translate:\n${prev}\n\nSource language hint: ${seg.src || state.srcHint}\n\nSegment to translate:\n<<<${seg.orig}>>>`;
+  const asrNote = seg.asrLang === 'kk' ? '\nNote: the recogniser labelled this as Kazakh, so it is almost certainly Kyrgyz speech.' : '';
+  const user = `Glossary:\n${fullGlossary().trim() || '(empty)'}\n\nPrevious segments, context only, do not translate:\n${prev}\n\nSource language hint: ${seg.src || state.srcHint}${asrNote}\n\nSegment to translate:\n<<<${seg.orig}>>>`;
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },

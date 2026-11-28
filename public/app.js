@@ -23,10 +23,10 @@ const nearBottom = el => el.scrollHeight - el.scrollTop - el.clientHeight < 80;
 function render(force) {
   const top = $('top'), bot = $('bot'), stickT = force || nearBottom(top), stickB = force || nearBottom(bot);
   const list = [...segs.values()].sort((a, b) => a.t - b.t).slice(-80), n = list.length;
-  $('topList').innerHTML = list.map((s, i) => `<p class="seg${i < n - 4 ? ' old' : ''}">${esc(s.orig)}</p>`).join('')
+  $('topList').innerHTML = list.map((s, i) => `<p class="seg${i < n - 4 ? ' old' : ''}">${esc((s.st === 'done' && s[s.src]) || s.orig)}</p>`).join('')
     + (partial ? `<p class="seg part">${esc(partial)}</p>` : '') + (!n && !partial ? '<p class="empty">…</p>' : '');
   $('botList').innerHTML = n ? list.map((s, i) => {
-    let txt = s.src === tgt ? s.orig : s[tgt];
+    let txt = s[tgt] || (s.src === tgt && s.st === 'done' ? s.orig : '');
     const wait = !txt && s.st === 'pending';
     if (!txt) txt = wait ? '…' : s.orig;
     return `<p class="seg${i < n - 3 ? ' old' : ''}${wait ? ' wait' : ''}">${esc(txt)}</p>`;

@@ -5,6 +5,7 @@ PICTURE: the two live panes themselves fill the screen
 COLOUR and TYPE: near-black stage, white text, Kyrgyz-flag red accent, sun-yellow live dot; Helvetica first
 LAYOUT: header chips, top pane 38%, bottom pane rest; operator controls stack above
 */
+/* BRAND: поменять цвета конференции здесь */
 :root{color-scheme:dark;--bg:#0b0d12;--top:#141822;--ink:#f4f5f7;--mute:#9aa3b2;--red:#e8112d;--sun:#ffd000;--line:#262c3a}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
@@ -57,3 +58,5 @@ body.operator #top{flex-basis:30%}
 #stat b{color:var(--ink);font-weight:500}
 #warn{color:var(--sun);font-size:14px}
 @media(max-width:600px){header{padding:8px 10px}.chip{padding:0 11px}#bot .seg{font-size:22px}}
+#logo{height:28px;width:auto;display:block}
+body.screen #logo{height:44px}
