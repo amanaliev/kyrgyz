@@ -66,8 +66,21 @@ body.screen #top,body.screen #bot{padding-right:270px}
 #qrbox{background:#050505;color:var(--ink);border:1px solid var(--line)}
 #qr{background:#fff;padding:12px;border-radius:8px;margin-bottom:8px;display:flex;justify-content:center}
 #qr img,#qr canvas{margin:0!important;max-width:100%;height:auto}
-#cost{background:var(--top);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;color:var(--mute)}
-#cTotal{font-size:24px;color:var(--ink);font-weight:700}
-#cRows{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;margin-top:6px}
-#cRows .v{color:var(--ink);text-align:right;font-variant-numeric:tabular-nums}
-#cNote{margin-top:6px;font-size:13px}
+/* cost widget */
+#cost{background:var(--top);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.c-head{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--mute)}
+.c-reset{min-height:32px;padding:0 12px;border-radius:16px;border:1px solid var(--line);background:transparent;color:var(--mute);font:inherit;font-size:13px;cursor:pointer}
+.c-reset:hover{color:var(--ink);border-color:var(--mute)}
+.c-total{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+#cTotal{font-size:40px;line-height:1;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+#cRate{font-size:15px;color:var(--sun);font-variant-numeric:tabular-nums}
+.c-bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:#262626}
+.c-bar i{display:block;height:100%;width:0;transition:width .6s ease}
+.b-claude{background:var(--orange)}.b-soniox{background:var(--sun)}.b-eleven{background:var(--green)}
+@media(prefers-reduced-motion:reduce){.c-bar i{transition:none}}
+.c-rows{display:grid;grid-template-columns:auto 1fr auto;gap:8px 10px;align-items:baseline;font-size:15px}
+.c-name{display:flex;align-items:center;gap:8px;color:var(--ink);font-weight:500}
+.c-name::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--c)}
+.c-det{color:var(--mute);font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c-usd{color:var(--ink);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.c-note{font-size:12px;color:var(--mute)}

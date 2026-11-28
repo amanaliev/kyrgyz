@@ -84,20 +84,24 @@ function opStats(m) {
   if (m && m.cost) renderCost(m.cost);
   if (lat.length) $('sMs').textContent = (lat.reduce((a, b) => a + b, 0) / lat.length / 1000).toFixed(1) + ' с';
 }
+const plural = (n, a, b, c) => { const m = n % 100, d = n % 10; return m > 10 && m < 20 ? c : d === 1 ? a : d > 1 && d < 5 ? b : c; };
 function renderCost(c) {
-  const usd = v => '$' + (v < 1 ? v.toFixed(3) : v.toFixed(2));
-  const mins = sec => (sec / 60).toFixed(1) + ' мин';
-  const k = n => n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n);
+  const usd = v => '$' + (v < 10 ? v.toFixed(v < 1 ? 3 : 2) : v.toFixed(1));
+  const mins = sec => sec < 60 ? Math.round(sec) + ' с звука' : (sec / 60).toFixed(1) + ' мин звука';
+  const k = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n);
   $('cTotal').textContent = usd(c.total);
+  const hrs = (Date.now() - c.since) / 3600000;
+  $('cRate').textContent = hrs > 0.05 && c.total > 0 ? '≈ ' + usd(c.total / hrs) + ' в час' : '';
+  $('cSince').textContent = 'Расходы с ' + new Date(c.since).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  const parts = [c.claude, c.soniox, c.elevenlabs], sum = c.total || 1;
+  $('cBar').querySelectorAll('i').forEach((el, i) => { el.style.width = (parts[i] / sum * 100).toFixed(1) + '%'; });
   const rows = [
-    ['Claude', `${c.calls} вызовов · ${k(c.tok.in + c.tok.cw + c.tok.cr)} вход · ${k(c.tok.out)} выход`, c.claude],
-    ['Soniox', mins(c.sec.soniox) + ' звука', c.soniox],
-    ['ElevenLabs', mins(c.sec.elevenlabs) + ' звука', c.elevenlabs],
+    ['Claude', 'var(--orange)', c.calls ? `${c.calls} ${plural(c.calls, 'фраза', 'фразы', 'фраз')} · ${k(c.tok.in + c.tok.cw + c.tok.cr + c.tok.out)} токенов` : 'перевод', c.claude],
+    ['Soniox', 'var(--sun)', c.sec.soniox ? mins(c.sec.soniox) : 'ru + en', c.soniox],
+    ['ElevenLabs', 'var(--green)', c.sec.elevenlabs ? mins(c.sec.elevenlabs) : 'ky + ru + en', c.elevenlabs],
   ];
-  $('cRows').innerHTML = rows.map(([n, d, v]) => `<span>${esc(n)}</span><span>${esc(d)}</span><span class="v">${esc(usd(v))}</span>`).join('');
-  const since = new Date(c.since).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-  const hrs = Math.max((Date.now() - c.since) / 3600000, 1 / 60);
-  $('cNote').textContent = `С ${since} · ~${usd(c.total / hrs)} в час · Render $${c.renderMonth} в месяц отдельно · оценка по тарифам`;
+  $('cRows').innerHTML = rows.map(([n, col, d, v]) =>
+    `<span class="c-name" style="--c:${col}">${esc(n)}</span><span class="c-det">${esc(d)}</span><span class="c-usd">${esc(usd(v))}</span>`).join('');
 }
 async function listDevices() {
   try {
