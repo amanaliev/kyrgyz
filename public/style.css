@@ -6,15 +6,15 @@ COLOUR and TYPE: near-black stage, white text, Kyrgyz-flag red accent, sun-yello
 LAYOUT: header chips, top pane 38%, bottom pane rest; operator controls stack above
 */
 /* BRAND: поменять цвета конференции здесь */
-:root{color-scheme:dark;--bg:#050505;--top:#141414;--ink:#f5f5f2;--mute:#a3a3a0;--red:#dc5232;--sun:#c4d46c;--orange:#e4893a;--green:#3a7a4a;--line:#2a2a2a}
+:root{color-scheme:dark;--bg:#050505;--top:#141414;--ink:#f5f5f2;--mute:#a3a3a0;--red:#ef4a23;--sun:#bcd858;--orange:#f68623;--green:#0b7c46;--line:#2a2a2a}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 "Helvetica Neue",Helvetica,Inter,Arial,sans-serif;overflow:hidden;display:flex;flex-direction:column}
 header{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .live{display:flex;align-items:center;gap:7px;font-size:14px;color:var(--mute);margin-inline-end:auto}
 .dot{width:10px;height:10px;border-radius:50%;background:#555}
-.on .dot{background:var(--sun);box-shadow:0 0 0 0 rgba(196,212,108,.6);animation:p 1.6s infinite}
-@keyframes p{70%{box-shadow:0 0 0 9px rgba(196,212,108,0)}100%{box-shadow:0 0 0 0 rgba(196,212,108,0)}}
+.on .dot{background:var(--sun);box-shadow:0 0 0 0 rgba(188,216,88,.6);animation:p 1.6s infinite}
+@keyframes p{70%{box-shadow:0 0 0 9px rgba(188,216,88,0)}100%{box-shadow:0 0 0 0 rgba(188,216,88,0)}}
 @media(prefers-reduced-motion:reduce){.on .dot{animation:none}}
 .chips{display:flex;gap:6px}
 .chip{min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:15px;cursor:pointer}
@@ -61,4 +61,7 @@ body.operator #top{flex-basis:30%}
 @media(max-width:600px){header{padding:8px 10px}.chip{padding:0 11px}#bot .seg{font-size:22px}}
 #logo{height:28px;width:auto;display:block}
 body.screen #logo{height:44px}
-body.screen #top{padding-right:250px}
+body.screen #top,body.screen #bot{padding-right:250px}
+#mark{display:block;width:150px;height:150px;margin:0 auto 12px;background:#050505;border-radius:10px;padding:8px}
+#qrbox{background:#050505;color:var(--ink);border:1px solid var(--line)}
+#qr{background:#fff;padding:8px;border-radius:8px;margin-bottom:8px}
