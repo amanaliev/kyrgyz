@@ -107,3 +107,35 @@ body.player .screen{flex-direction:column;padding:max(18px,env(safe-area-inset-t
 .rank{color:var(--mute)}
 .rank b{color:var(--ink)}
 .big{font-size:64px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+
+/* ---------- v3: mini QR, full rankings, ceremonial final ---------- */
+.miniqr{position:fixed;top:1.6vw;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:.7em;background:#fff;color:#0a0a0a;border-radius:12px;padding:6px 14px 6px 6px;z-index:5;font-weight:700;font-size:clamp(13px,1vw,18px)}
+.miniqr img,.miniqr canvas{display:block;width:clamp(78px,6.4vw,118px);height:auto}
+.miniqr span{max-width:11em;line-height:1.2}
+.host .reveal{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+.rleft{display:flex;flex-direction:column;gap:1vw;min-height:0}
+.rleft .grid{flex:none}
+.host .reveal .tile{min-height:2.6em;font-size:clamp(16px,1.35vw,26px);padding:.5em .8em}
+.host .reveal .explain{margin-top:0;font-size:clamp(16px,1.35vw,26px)}
+.side{display:flex;flex-direction:column;gap:.8vw;min-height:0;overflow:hidden}
+.lb.top10 li{padding:.35em .8em;font-size:clamp(15px,1.25vw,24px)}
+.lb.top10 li:nth-child(1){background:var(--c0);color:#0a0a0a}
+.lb.top10 li:nth-child(1) .r{color:#0a0a0a}
+.lb.top10 li:nth-child(2){background:#3a2a14}.lb.top10 li:nth-child(3){background:#3a1c14}
+.rest{list-style:none;margin:0;padding:0;columns:3 9em;column-gap:1.2em;font-size:clamp(12px,.85vw,16px);color:var(--mute);overflow:hidden;flex:1}
+.rest li{break-inside:avoid;display:flex;gap:.4em;padding:.12em 0;white-space:nowrap}
+.rest li .n{overflow:hidden;text-overflow:ellipsis;flex:1;color:var(--ink)}
+.rest li .s{font-variant-numeric:tabular-nums}
+.final2{flex:1;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:3vw;min-height:0}
+.lb.big{gap:.5vw}
+.lb.big li{font-size:clamp(18px,1.75vw,34px);padding:.38em .9em;opacity:0;transform:translateY(24px) scale(.96);transition:opacity .5s ease,transform .5s cubic-bezier(.2,1.4,.4,1)}
+.lb.big li.in{opacity:1;transform:none}
+.lb.big li:nth-child(1){font-size:clamp(26px,2.6vw,50px)}
+.lb.big li:nth-child(2),.lb.big li:nth-child(3){font-size:clamp(22px,2.1vw,40px)}
+.fade{opacity:0;transition:opacity 1s ease}.fade.in{opacity:1}
+#fRest{opacity:0;transition:opacity 1.2s ease}#fRest.in{opacity:1}
+#hF .side h3{margin:0;color:var(--mute);font-weight:500}
+.fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:4}
+/* reserve header height for the mini QR so it never covers content */
+.host header{min-height:clamp(88px,7.4vw,132px)}
+.miniqr{top:calc(2.2vw + (clamp(88px,7.4vw,132px) - clamp(78px,6.4vw,118px) - 12px) / 2)}

@@ -16,6 +16,7 @@ export function attachQuiz(server, { dir, operatorKey }) {
   const send = (ws, o) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(o)); };
   const ranked = () => [...players.values()].filter(p => p.name).sort((a, b) => b.score - a.score || a.joinedAt - b.joinedAt);
   const top = n => ranked().slice(0, n).map((p, i) => ({ rank: i + 1, name: p.name, score: p.score }));
+  const all = () => ranked().slice(0, 1000).map((p, i) => ({ rank: i + 1, name: p.name, score: p.score }));
 
   const lobbyNames = () => ranked().filter(p => p.sockets.size).slice(0, 200).map(p => p.name);
   function publicState() {
@@ -29,9 +30,9 @@ export function attachQuiz(server, { dir, operatorKey }) {
       const counts = [0, 0, 0, 0];
       for (const a of st.answers.values()) counts[a.choice]++;
       s.reveal = { correct: q.correct, explain: q.explain, counts };
-      s.top = top(5);
+      s.all = all();
     }
-    if (st.phase === 'final') s.top = top(10);
+    if (st.phase === 'final') s.all = all();
     return s;
   }
   function personal(p) {

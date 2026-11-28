@@ -6,7 +6,7 @@
 <title>CreaPark Quiz · экран</title>
 <link rel="icon" href="/brand/mark.png">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap&subset=cyrillic,cyrillic-ext" rel="stylesheet">
-<link rel="stylesheet" href="/quiz/quiz.css?v=2">
+<link rel="stylesheet" href="/quiz/quiz.css?v=3">
 </head>
 <body class="host">
 <section class="screen on" id="hKey">
@@ -21,14 +21,14 @@
   <div class="lobby">
     <div>
       <h1>Квиз о креативной экономике и ПКИ</h1>
-      <p class="how">20 вопросов по 30 секунд. Чем быстрее верный ответ, тем больше баллов</p>
+      <p class="how" id="howTxt">30 секунд на ответ. Чем быстрее верный ответ, тем больше баллов</p>
       <div class="count" id="lCount">0</div>
       <p class="how" id="lCountTxt" style="margin-bottom:.6em">участников</p>
       <div class="names" id="names"></div>
     </div>
     <div class="qrcol">
       <div class="qrwrap" id="qr"></div>
-      <p class="url" id="url"></p>
+      <p class="url js-url"></p>
     </div>
   </div>
 </section>
@@ -47,30 +47,36 @@
 <section class="screen" id="hR">
   <header><img class="logo" src="/brand/logo.png" alt="CreaPark"><div class="meta"><span id="rNum"></span></div></header>
   <div class="reveal">
-    <div>
-      <h2 class="qtext" id="rText" style="font-size:clamp(22px,2.2vw,40px)"></h2>
-      <div class="grid" id="rGrid" style="margin-top:1.2vw"></div>
+    <div class="rleft">
+      <h2 class="qtext" id="rText" style="font-size:clamp(20px,1.9vw,36px)"></h2>
+      <div class="grid" id="rGrid"></div>
       <div class="explain" id="rExp"></div>
     </div>
-    <div class="side"><h3>Лидеры</h3><ol class="lb" id="rTop"></ol></div>
+    <div class="side">
+      <ol class="lb top10" id="rTop"></ol>
+      <ol class="rest" id="rRest"></ol>
+    </div>
   </div>
 </section>
 
 <section class="screen" id="hF">
-  <header><img class="logo" src="/brand/logo.png" alt="CreaPark"><div class="meta">Итоги</div></header>
-  <div class="final">
-    <div class="podium" id="podium"></div>
-    <div class="side"><h3>Топ-10</h3><ol class="lb" id="fTop"></ol></div>
+  <header><img class="logo" src="/brand/logo.png" alt="CreaPark"><div class="meta" id="fMeta">Итоги</div></header>
+  <div class="final2">
+    <ol class="lb top10 big" id="fTop"></ol>
+    <div class="side"><h3 id="fRestH" class="fade">Все участники</h3><ol class="rest" id="fRest"></ol></div>
   </div>
+  <canvas id="fx" class="fx"></canvas>
   <div class="confetti" id="confetti"></div>
 </section>
+
+<div class="miniqr" id="miniqr" hidden><div id="qrMini"></div><span class="js-url"></span></div>
 
 <div class="controls" id="controls" hidden>
   <button class="btn ghost" id="bRestart" title="Начать заново с теми же участниками">Заново</button>
   <button class="btn" id="bNext">Начать</button>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="/quiz/common.js?v=2"></script>
-<script src="/quiz/host.js?v=2"></script>
+<script src="/quiz/common.js?v=3"></script>
+<script src="/quiz/host.js?v=3"></script>
 </body>
 </html>
