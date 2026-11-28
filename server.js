@@ -24,6 +24,9 @@ const fullGlossary = () => [state.glossary, BASE_GLOSSARY, RESIDENTS_GLOSSARY].f
 process.on('uncaughtException', e => console.error('uncaught', e && e.stack || e));
 process.on('unhandledRejection', e => console.error('unhandled', e && e.stack || e));
 const BOOT = Date.now();
+const events = [];
+const ev = (...a) => { const line = new Date().toISOString().slice(11, 19) + ' ' + a.join(' '); events.push(line); if (events.length > 80) events.shift(); console.log(line); };
+const audioIn = { bytes: 0, peak: 0, lastAt: 0 };
 let opReconnects = 0;
 if (!OPERATOR_KEY) console.warn('WARNING: OPERATOR_KEY is empty, operator page is open to anyone');
 
@@ -61,7 +64,7 @@ let asr = null;
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.svg': 'image/svg+xml' };
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
-  if (url.pathname === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, uptimeSec: Math.round((Date.now() - BOOT) / 1000), operator: !!operator, asr: asr ? asr.status : 'off', engine: state.engine, viewers: viewers.size, opReconnects })); }
+  if (url.pathname === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, uptimeSec: Math.round((Date.now() - BOOT) / 1000), operator: !!operator, asr: asr ? asr.status : 'off', engine: state.engine, viewers: viewers.size, opReconnects, audio: audioStat(), events: url.searchParams.has('debug') ? events : undefined })); }
   const isQuizHost = /^creapark\./.test(req.headers.host || '');
   let p = url.pathname;
   if (isQuizHost && p === '/') p = '/quiz/index.html';
@@ -93,7 +96,7 @@ function broadcast(obj) {
   if (operator) operator.readyState === WebSocket.OPEN && operator.send(msg);
 }
 function stats() {
-  if (operator) send(operator, { type: 'stats', viewers: viewers.size, engine: state.engine, asr: asr ? asr.status : 'off', cost: costView(),
+  if (operator) send(operator, { type: 'stats', viewers: viewers.size, engine: state.engine, asr: asr ? asr.status : 'off', cost: costView(), audio: audioStat(),
     keys: { anthropic: !!ANTHROPIC_API_KEY, soniox: !!SONIOX_API_KEY, elevenlabs: !!ELEVENLABS_API_KEY } });
 }
 setInterval(stats, 3000);
@@ -106,13 +109,13 @@ wss.on('connection', (ws, req) => {
   const isOp = url.searchParams.get('role') === 'operator';
   if (isOp) {
     if (OPERATOR_KEY && url.searchParams.get('key') !== OPERATOR_KEY) { send(ws, { type: 'error', error: 'bad_key' }); return ws.close(4001, 'bad key'); }
-    if (operator && operator !== ws) { console.log('operator replaced by a new connection'); send(operator, { type: 'error', error: 'replaced' }); operator.close(4002, 'replaced'); }
+    if (operator && operator !== ws) { ev('operator replaced by', req.socket.remoteAddress || '?', (req.headers['user-agent'] || '').slice(0, 60)); send(operator, { type: 'error', error: 'replaced' }); operator.close(4002, 'replaced'); }
     if (opGrace) { clearTimeout(opGrace); opGrace = null; opReconnects++; }
-    operator = ws; console.log('operator connected');
+    operator = ws; ev('operator connected', (req.headers['x-forwarded-for'] || '').split(',')[0], (req.headers['user-agent'] || '').slice(0, 60));
     send(ws, { type: 'init', segs: state.segs.slice(-80), partial: state.partial, glossary: state.glossary, srcHint: state.srcHint, engine: state.engine });
     ws.on('message', (data, isBinary) => { if (operator === ws) onOperator(data, isBinary); });   // ignore a replaced tab
     ws.on('close', (code) => {
-      console.log('operator closed', code);
+      ev('operator closed', code, operator === ws ? '(current)' : '(old)');
       if (operator !== ws) return;
       operator = null;
       // keep recognition alive for a short network blip; stop only if the operator is really gone
@@ -127,8 +130,17 @@ wss.on('connection', (ws, req) => {
   }
 });
 
+function audioStat() {
+  const fresh = Date.now() - audioIn.lastAt < 3000;
+  return { flowing: fresh, kbps: fresh ? Math.round(audioIn.rate / 1000 * 8) : 0, level: fresh ? audioIn.level : 0 };
+}
+setInterval(() => { audioIn.rate = audioIn.bytes / 2; audioIn.level = Math.round(audioIn.peak / 327.67); audioIn.bytes = 0; audioIn.peak = 0; }, 2000);
 function onOperator(data, isBinary) {
-  if (isBinary) { if (asr) asr.audio(data); return; }
+  if (isBinary) {
+    audioIn.bytes += data.length; audioIn.lastAt = Date.now();
+    for (let i = 0; i + 1 < data.length; i += 64) { const v = Math.abs(data.readInt16LE(i)); if (v > audioIn.peak) audioIn.peak = v; }
+    if (asr) asr.audio(data); return;
+  }
   let m; try { m = JSON.parse(data.toString()); } catch { return; }
   if (m.type === 'config') {
     if (typeof m.glossary === 'string') state.glossary = m.glossary.slice(0, 8000);
@@ -168,7 +180,7 @@ let asrFails = [];
 function stopAsr() { if (asr) { asr.close(); asr = null; } setPartial(''); }
 function asrDropped(a, why) {
   if (a.closed || asr !== a) return;
-  console.log('asr dropped', a.engine, why);
+  ev('asr dropped', a.engine, why);
   asrFails = asrFails.filter(t => Date.now() - t < 60000); asrFails.push(Date.now());
   if (asrFails.length > 6) { a.status = 'остановлено: ' + why + ' (много ошибок подряд)'; return; }
   a.closed = true;

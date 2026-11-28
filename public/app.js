@@ -82,6 +82,8 @@ function applyInit(m) { if (m.glossary && !$('gloss').value) $('gloss').value = 
 function opStats(m) {
   if (m) {
     $('sV').textContent = m.viewers; $('sA').textContent = m.asr;
+    if (m.audio) { const lv = m.audio.level; $('lvl').style.width = Math.min(100, lv) + '%'; $('lvl').style.background = !m.audio.flowing ? '#555' : lv < 3 ? '#ef4a23' : '#bcd858';
+      $('lvlTxt').textContent = !m.audio.flowing ? (running ? 'звук не доходит до сервера' : 'звук выключен') : lv < 3 ? 'тишина: проверьте источник звука и громкость' : 'звук идет на сервер'; }
     const miss = Object.entries(m.keys || {}).filter(([, v]) => !v).map(([k]) => k);
     if (miss.length && !$('warn').dataset.k) { $('warn').textContent = 'Не заданы ключи: ' + miss.join(', '); $('warn').dataset.k = 1; }
   }

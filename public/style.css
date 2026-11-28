@@ -84,3 +84,6 @@ body.screen #top,body.screen #bot{padding-right:270px}
 .c-det{color:var(--mute);font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .c-usd{color:var(--ink);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .c-note{font-size:12px;color:var(--mute)}
+.lvlrow{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--mute)}
+.lvlbar{flex:0 0 140px;height:10px;border-radius:5px;background:#262626;overflow:hidden}
+.lvlbar i{display:block;height:100%;width:0;background:#555;transition:width .3s}
