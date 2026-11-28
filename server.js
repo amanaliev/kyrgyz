@@ -361,6 +361,13 @@ Rules:
 - Never use the letter ё, write е.
 Reply with JSON only, no markdown: {"src":"ru|en|ky","ru":"...","en":"...","ky":"..."}`;
 
+// a word that mixes Cyrillic and Latin letters is a model glitch ("Бүгün"): map the Latin letters back to Kyrgyz Cyrillic
+const LAT2CYR = { 'ü': 'ү', 'Ü': 'Ү', 'ö': 'ө', 'Ö': 'Ө', 'ñ': 'ң', 'Ñ': 'Ң', 'ŋ': 'ң', 'Ŋ': 'Ң', 'a': 'а', 'A': 'А', 'b': 'б', 'B': 'Б', 'c': 'с', 'C': 'С', 'd': 'д', 'D': 'Д',
+  'e': 'е', 'E': 'Е', 'g': 'г', 'G': 'Г', 'h': 'х', 'H': 'Х', 'i': 'и', 'I': 'И', 'j': 'ж', 'J': 'Ж', 'k': 'к', 'K': 'К', 'l': 'л', 'L': 'Л', 'm': 'м', 'M': 'М', 'n': 'н', 'N': 'Н',
+  'o': 'о', 'O': 'О', 'p': 'п', 'P': 'П', 'r': 'р', 'R': 'Р', 's': 'с', 'S': 'С', 't': 'т', 'T': 'Т', 'u': 'у', 'U': 'У', 'v': 'в', 'V': 'В', 'y': 'ы', 'Y': 'Ы', 'z': 'з', 'Z': 'З' };
+function fixMixedScript(text) {
+  return text.replace(/\p{L}+/gu, w => /\p{Script=Cyrillic}/u.test(w) && /\p{Script=Latin}/u.test(w) ? w.replace(/\p{Script=Latin}/gu, ch => LAT2CYR[ch] || ch) : w);
+}
 async function translate(seg) {
   if (!ANTHROPIC_API_KEY) throw new Error('no ANTHROPIC_API_KEY');
   const idx = state.segs.indexOf(seg);
@@ -383,7 +390,7 @@ async function translate(seg) {
   const out = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1));
   if (['ru', 'en', 'ky'].includes(out.src)) seg.src = out.src;
   for (const l of ['ru', 'en', 'ky']) if (typeof out[l] === 'string') seg[l] = out[l].replace(/ё/g, 'е').replace(/Ё/g, 'Е');
-  if (seg.ky) seg.ky = seg.ky.replace(/[\p{L}'’]+/gu, w => /[а-яөүң]/i.test(w) ? w.replace(/ü/g, 'ү').replace(/Ü/g, 'Ү').replace(/ö/g, 'ө').replace(/Ö/g, 'Ө').replace(/ñ|ŋ/g, 'ң').replace(/Ñ|Ŋ/g, 'Ң') : w);
+  if (seg.ky) seg.ky = fixMixedScript(seg.ky);
   seg.st = 'done';
 }
 
