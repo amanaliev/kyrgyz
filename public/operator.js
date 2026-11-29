@@ -168,12 +168,16 @@ function renderCost(c) {
   $('cBar').querySelectorAll('i').forEach((el, i) => { el.style.width = (parts[i] / sum * 100).toFixed(1) + '%'; });
   const rows = [
     ['Claude', 'var(--orange)', c.calls ? `перевод · ${c.calls} ${plural(c.calls, 'фраза', 'фразы', 'фраз')} · ${k(c.tok.in + c.tok.cw + c.tok.cr + c.tok.out)} ток.` : 'перевод', c.claude],
-    ['Soniox', 'var(--lime)', c.sec.soniox ? 'распознавание · ' + mins(c.sec.soniox) : 'распознавание ru + en', c.soniox],
+    ['Soniox', 'var(--lime)', c.src && c.src.soniox === 'actual' ? 'распознавание · факт по счету Soniox' : c.sec.soniox ? 'распознавание · ' + mins(c.sec.soniox) : 'распознавание ru + en', c.soniox],
     ['ElevenLabs', 'var(--green)', c.sec.elevenlabs ? 'распознавание · ' + mins(c.sec.elevenlabs) : 'распознавание ky + ru + en', c.elevenlabs],
   ];
   $('cRows').innerHTML = rows.map(([n, col, d, v]) => `<span class="c-name" style="--c:${col}">${esc(n)}</span><span class="c-det">${esc(d)}</span><span class="c-usd">${esc(usd(v))}</span>`).join('');
-  const since = new Date(c.recordingSince).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
-  $('cNote').textContent = `Учет ведется с ${since} · оценка по тарифам · Render $${c.renderMonth} в месяц отдельно`;
+  const dt = t => new Date(t).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  const parts2 = [];
+  if (c.src && c.src.soniox === 'actual') parts2.push('Soniox — фактические суммы из его кабинета' + (c.sonioxSince ? ` с ${new Date(c.sonioxSince).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}` : ''));
+  parts2.push(`Claude и ElevenLabs — оценка по тарифам, учет с ${dt(c.recordingSince)}`);
+  parts2.push(`Render $${c.renderMonth} в месяц отдельно`);
+  $('cNote').textContent = parts2.join(' · ');
 }
 $('cPeriod').value = store.get('cPeriod', 'all');
 $('cRange').hidden = $('cPeriod').value !== 'custom';

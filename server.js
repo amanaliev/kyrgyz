@@ -73,6 +73,29 @@ function priceOf(t) {
   const claude = (t.ti * PRICE.claudeIn + t.to * PRICE.claudeOut + t.cw * PRICE.claudeCacheWrite + t.cr * PRICE.claudeCacheRead) / 1e6;
   return { soniox, elevenlabs, claude, total: soniox + elevenlabs + claude };
 }
+// Actual Soniox spend per UTC day, straight from Soniox (covers days before our own ledger existed)
+const sonioxActual = { days: new Map(), at: 0 };
+async function refreshSoniox() {
+  if (!SONIOX_API_KEY) return;
+  try {
+    const end = new Date().toISOString().slice(0, 19) + 'Z', start = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 19) + 'Z';
+    const r = await fetch(`https://api.soniox.com/v1/usage/summary?start_time=${start}&end_time=${end}`, { headers: { Authorization: `Bearer ${SONIOX_API_KEY}` } });
+    if (!r.ok) return;
+    const t = (await r.json()).total || {};
+    const m = new Map(); (t.days || []).forEach((d, i) => { const v = Number((t.cost_usd || [])[i]) || 0; if (v) m.set(d, v); });
+    sonioxActual.days = m; sonioxActual.at = Date.now();
+  } catch (e) { console.error('soniox usage', e.message); }
+}
+refreshSoniox(); setInterval(refreshSoniox, 5 * 60000);
+function sonioxFor(from, to) {
+  let sum = 0, first = 0;
+  for (const [d, v] of sonioxActual.days) {
+    const start = Date.parse(d + 'T00:00:00Z'), end = start + 864e5 - 1;
+    if (end < from || start > to) continue;
+    sum += v; if (!first || start < first) first = start;
+  }
+  return { sum, first };
+}
 function usageReport(from, to) {
   const t = blank(); let first = 0, last = 0; const byDay = new Map();
   for (const [m, b] of usage) {
@@ -83,7 +106,10 @@ function usageReport(from, to) {
     const day = byDay.get(d) || blank(); for (const k in day) day[k] += b[k]; byDay.set(d, day);
   }
   const allFirst = Math.min(...usage.keys(), Date.now());
-  return { from, to, first, last, recordingSince: allFirst, ...priceOf(t), sec: { soniox: t.ss, elevenlabs: t.es }, tok: { in: t.ti, out: t.to, cw: t.cw, cr: t.cr }, calls: t.calls,
+  const p = priceOf(t), src = { soniox: 'estimate', claude: 'estimate', elevenlabs: 'estimate' };
+  if (sonioxActual.at) { const a = sonioxFor(from, to); p.total += a.sum - p.soniox; p.soniox = a.sum; src.soniox = 'actual'; }
+  const sonioxSince = sonioxActual.at && sonioxActual.days.size ? Math.min(...[...sonioxActual.days.keys()].map(d => Date.parse(d + 'T00:00:00Z'))) : 0;
+  return { from, to, first, last, recordingSince: allFirst, sonioxSince, src, ...p, sec: { soniox: t.ss, elevenlabs: t.es }, tok: { in: t.ti, out: t.to, cw: t.cw, cr: t.cr }, calls: t.calls,
     days: [...byDay].sort().map(([day, b]) => ({ day, ...priceOf(b) })), renderMonth: PRICE.renderMonth };
 }
 // ---------- state ----------
