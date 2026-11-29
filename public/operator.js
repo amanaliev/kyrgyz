@@ -175,7 +175,8 @@ function renderCost(c) {
   const dt = t => new Date(t).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   const parts2 = [];
   if (c.src && c.src.soniox === 'actual') parts2.push('Soniox — фактические суммы из его кабинета' + (c.sonioxSince ? ` с ${new Date(c.sonioxSince).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}` : ''));
-  parts2.push(`Claude и ElevenLabs — оценка по тарифам, учет с ${dt(c.recordingSince)}`);
+  if (c.src && c.src.claude === 'mixed') parts2.push('Claude за 28 ноября — факт из Console, дальше — точный учет токенов по тарифу');
+  parts2.push(`${c.src && c.src.claude === 'mixed' ? 'ElevenLabs' : 'Claude и ElevenLabs'} — оценка по тарифам с ${dt(c.recordingSince)}`);
   parts2.push(`Render $${c.renderMonth} в месяц отдельно`);
   $('cNote').textContent = parts2.join(' · ');
 }

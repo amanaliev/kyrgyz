@@ -90,9 +90,22 @@ refreshSoniox(); setInterval(refreshSoniox, 5 * 60000);
 function sonioxFor(from, to) {
   let sum = 0, first = 0;
   for (const [d, v] of sonioxActual.days) {
-    const start = Date.parse(d + 'T00:00:00Z'), end = start + 864e5 - 1;
-    if (end < from || start > to) continue;
+    const start = Date.parse(d + 'T00:00:00Z');   // a Soniox UTC day starts at 06:00 Bishkek of the same date: count it there
+    if (start < from || start > to) continue;
     sum += v; if (!first || start < first) first = start;
+  }
+  return { sum, first };
+}
+// Past spend entered by hand from provider dashboards (days before our ledger existed)
+let manualUsage = [];
+try { manualUsage = JSON.parse(fs.readFileSync(path.join(__dir, 'usage-manual.json'), 'utf8')).filter(r => /^\d{4}-\d{2}-\d{2}$/.test(r.day) && ['claude', 'soniox', 'elevenlabs'].includes(r.provider) && Number(r.usd) >= 0); } catch {}
+function manualFor(provider, from, to) {
+  let sum = 0, first = 0;
+  for (const r of manualUsage) {
+    if (r.provider !== provider) continue;
+    const start = Date.parse(r.day + 'T00:00:00+06:00'), end = start + 864e5 - 1;
+    if (end < from || start > to) continue;
+    sum += Number(r.usd); if (!first || start < first) first = start;
   }
   return { sum, first };
 }
@@ -108,8 +121,10 @@ function usageReport(from, to) {
   const allFirst = Math.min(...usage.keys(), Date.now());
   const p = priceOf(t), src = { soniox: 'estimate', claude: 'estimate', elevenlabs: 'estimate' };
   if (sonioxActual.at) { const a = sonioxFor(from, to); p.total += a.sum - p.soniox; p.soniox = a.sum; src.soniox = 'actual'; }
+  for (const prov of ['claude', 'elevenlabs']) { const mm = manualFor(prov, from, to); if (mm.sum) { p[prov] += mm.sum; p.total += mm.sum; src[prov] = 'mixed'; } }
+  const manualSince = manualUsage.length ? Math.min(...manualUsage.map(r => Date.parse(r.day + 'T00:00:00+06:00'))) : 0;
   const sonioxSince = sonioxActual.at && sonioxActual.days.size ? Math.min(...[...sonioxActual.days.keys()].map(d => Date.parse(d + 'T00:00:00Z'))) : 0;
-  return { from, to, first, last, recordingSince: allFirst, sonioxSince, src, ...p, sec: { soniox: t.ss, elevenlabs: t.es }, tok: { in: t.ti, out: t.to, cw: t.cw, cr: t.cr }, calls: t.calls,
+  return { from, to, first, last, recordingSince: allFirst, sonioxSince, manualSince, src, ...p, sec: { soniox: t.ss, elevenlabs: t.es }, tok: { in: t.ti, out: t.to, cw: t.cw, cr: t.cr }, calls: t.calls,
     days: [...byDay].sort().map(([day, b]) => ({ day, ...priceOf(b) })), renderMonth: PRICE.renderMonth };
 }
 // ---------- state ----------
