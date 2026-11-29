@@ -191,7 +191,7 @@ function broadcast(obj) {
   for (const o of ops) if (o.readyState === WebSocket.OPEN) o.send(msg);
 }
 function stats() {
-  for (const o of ops) send(o, { type: 'stats', role: o === operator ? 'main' : 'standby', screens: ops.size, viewers: viewers.size, engine: state.engine, asr: asr ? asr.status : 'off', audio: audioStat(), transcript: transcript.length,
+  for (const o of ops) send(o, { type: 'stats', role: o === operator ? 'main' : 'standby', screens: ops.size, viewers: viewers.size, engine: state.engine, asr: asr ? asr.status : 'off', audio: audioStat(), transcript: transcript.length, audience: audience(),
     keys: { anthropic: !!ANTHROPIC_API_KEY, soniox: !!SONIOX_API_KEY, elevenlabs: !!ELEVENLABS_API_KEY } });
 }
 setInterval(stats, 3000);
@@ -225,6 +225,9 @@ wss.on('connection', (ws, req) => {
     stats();
   } else {
     viewers.add(ws);
+    let vid = url.searchParams.get('v') || '';
+    if (!/^[a-z0-9]{8,32}$/.test(vid)) vid = 'ip' + Buffer.from(((req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress || '') + (req.headers['user-agent'] || '')).toString('base64').replace(/[^a-z0-9]/gi, '').slice(0, 24).toLowerCase();
+    seeViewer(vid);
     send(ws, { type: 'init', segs: state.segs.slice(-80), partial: state.partial });
     ws.on('message', () => {}); // viewers are read-only
     ws.on('close', () => viewers.delete(ws));
@@ -264,6 +267,35 @@ function onOperator(data, isBinary) {
   else if (m.type === 'text' && typeof m.text === 'string') { commitSegment(m.text, state.srcHint === 'auto' ? '' : state.srcHint); }
   else if (m.type === 'clear') { state.segs = []; state.partial = ''; broadcast({ type: 'clear' }); }
   stats();
+}
+
+// ---------- audience: unique devices per Bishkek day, peak concurrency ----------
+const AUD_FILE = path.join(DATA, 'audience.jsonl');
+const audDays = new Map();     // day -> Set(deviceId)
+const audAll = new Set();
+const peaks = new Map();       // day -> max concurrent viewers
+const bDay = (t = Date.now()) => new Date(t + 6 * 3600e3).toISOString().slice(0, 10);
+try {
+  for (const line of fs.readFileSync(AUD_FILE, 'utf8').split('\n')) {
+    if (!line.trim()) continue;
+    try { const r = JSON.parse(line);
+      if (r.id) { audAll.add(r.id); if (!audDays.has(r.d)) audDays.set(r.d, new Set()); audDays.get(r.d).add(r.id); }
+      if (r.peak) peaks.set(r.d, Math.max(peaks.get(r.d) || 0, r.peak)); } catch {}
+  }
+  console.log('audience restored', audAll.size, 'devices');
+} catch {}
+function seeViewer(id) {
+  const d = bDay();
+  if (!audDays.has(d)) audDays.set(d, new Set());
+  const set = audDays.get(d);
+  if (!set.has(id)) { set.add(id); audAll.add(id); fs.appendFile(AUD_FILE, JSON.stringify({ d, id, t: Date.now() }) + '\n', () => {}); }
+  const n = viewers.size;
+  if (n > (peaks.get(d) || 0)) { peaks.set(d, n); clearTimeout(seeViewer.pt); seeViewer.pt = setTimeout(() => fs.appendFile(AUD_FILE, JSON.stringify({ d, peak: peaks.get(d) }) + '\n', () => {}), 5000); }
+}
+function audience() {
+  const d = bDay();
+  return { now: viewers.size, today: (audDays.get(d) || new Set()).size, peakToday: peaks.get(d) || 0, all: audAll.size,
+    days: [...audDays.keys()].sort().slice(-14).map(k => ({ day: k, unique: audDays.get(k).size, peak: peaks.get(k) || 0 })) };
 }
 
 // ---------- full transcript of the event (kept separately from the on-screen window) ----------

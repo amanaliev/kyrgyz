@@ -6,7 +6,7 @@
 <title>Пульт · ololo live</title>
 <link rel="icon" href="/brand/mark.png">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap&subset=cyrillic,cyrillic-ext" rel="stylesheet">
-<link rel="stylesheet" href="/operator.css?v=10">
+<link rel="stylesheet" href="/operator.css?v=13">
 </head>
 <body>
 <header class="bar">
@@ -36,7 +36,7 @@
   <section class="card stage" aria-label="Эфир">
     <div class="stage-head">
       <div class="kpis">
-        <span>Зрителей <b id="sV">0</b></span>
+        <span>Смотрят <b id="sV">0</b></span>
         <span>Задержка <b id="sMs">–</b></span>
         <span>Распознавание <b id="sA">выкл</b></span>
       </div>
@@ -79,6 +79,18 @@
       <h2>Глоссарий этого эфира</h2>
       <textarea id="gloss" rows="4" placeholder="Имя Фамилия&#10;как слышится = как писать&#10;термин = KEEP"></textarea>
       <p class="hint">Добавки к постоянному словарю: имена спикеров, названия. Постоянный словарь — в glossary.txt</p>
+    </section>
+
+    <section class="card aud">
+      <h2>Аудитория перевода</h2>
+      <div class="aud-grid">
+        <div><b id="aNow">0</b><span>сейчас</span></div>
+        <div><b id="aPeak">0</b><span>пик сегодня</span></div>
+        <div><b id="aToday">0</b><span>уникальных сегодня</span></div>
+        <div><b id="aAll">0</b><span>уникальных всего</span></div>
+      </div>
+      <div class="aud-days" id="aDays"></div>
+      <p class="hint">Столбики — уникальные зрители по дням, последние 14 дней. Уникальные — разные телефоны и компьютеры. Учет с 29 ноября</p>
     </section>
 
     <section class="card cost">
@@ -124,6 +136,6 @@
     </section>
   </aside>
 </div>
-<script src="/operator.js?v=12"></script>
+<script src="/operator.js?v=13"></script>
 </body>
 </html>

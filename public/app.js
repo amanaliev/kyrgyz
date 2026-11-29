@@ -50,7 +50,8 @@ function upsert(s) {
 let retry = 0, drops = 0, replaced = false, role = '';
 function connect() {
   const key = store.get('opkey', '');
-  const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws' + (isOp ? '?role=operator&key=' + encodeURIComponent(key) : '');
+  let vid = store.get('vid', ''); if (!/^[a-z0-9]{8,32}$/.test(vid)) { vid = Math.random().toString(36).slice(2, 10) + Date.now().toString(36); store.set('vid', vid); }
+  const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws' + (isOp ? '?role=operator&key=' + encodeURIComponent(key) : '?v=' + vid);
   ws = new WebSocket(url);
   ws.binaryType = 'arraybuffer';
   ws.onopen = () => {

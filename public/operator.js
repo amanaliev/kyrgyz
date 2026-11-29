@@ -87,6 +87,11 @@ function applyRole(r) {
 const ASR = { off: 'выкл', listening: 'слушает', connecting: 'подключается' };
 function stats(m) {
   $('sV').textContent = m.viewers;
+  if (m.audience) {
+    const a = m.audience; $('aNow').textContent = a.now; $('aPeak').textContent = a.peakToday; $('aToday').textContent = a.today; $('aAll').textContent = a.all;
+    const max = Math.max(1, ...a.days.map(d => d.unique)), today = new Date(Date.now() + 6 * 3600e3).toISOString().slice(0, 10);
+    $('aDays').innerHTML = a.days.map(d => `<i class="${d.day === today ? 'today' : ''}" style="height:${Math.max(4, d.unique / max * 100)}%" title="${esc(d.day)}: ${d.unique} уникальных, пик ${d.peak}"></i>`).join('');
+  }
   $('sA').textContent = ASR[m.asr] || m.asr;
   if (typeof m.transcript === 'number') $('tCount').textContent = `${m.transcript} ${plural(m.transcript, 'фраза', 'фразы', 'фраз')}`;
   if (m.audio) {
