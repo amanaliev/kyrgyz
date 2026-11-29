@@ -40,7 +40,12 @@ const PRICE = {
   renderMonth: num(process.env.RENDER_USD_PER_MONTH, 7),
 };
 // Usage is kept as one bucket per minute so any period can be priced later
-function writableDir(d) { try { fs.mkdirSync(d, { recursive: true }); fs.accessSync(d, fs.constants.W_OK); return d; } catch { return null; } }
+const dataErrors = [];
+function writableDir(d) {
+  if (!d) return null;
+  try { fs.mkdirSync(d, { recursive: true }); const probe = path.join(d, '.probe'); fs.writeFileSync(probe, String(Date.now())); fs.unlinkSync(probe); return d; }
+  catch (e) { dataErrors.push(d + ': ' + e.code); return null; }
+}
 const DATA = writableDir(process.env.DATA_DIR || '') || writableDir(path.join(__dir, 'data')) || '/tmp';
 console.log('data dir', DATA, process.env.DATA_DIR && DATA !== process.env.DATA_DIR ? '(DATA_DIR not writable, using fallback: attach a Render disk)' : '');
 const USAGE_DIR = DATA;
@@ -98,7 +103,7 @@ let asr = null;
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.svg': 'image/svg+xml' };
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
-  if (url.pathname === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, uptimeSec: Math.round((Date.now() - BOOT) / 1000), operator: !!operator, asr: asr ? asr.status : 'off', engine: state.engine, viewers: viewers.size, opReconnects, transcript: transcript.length, dataDir: DATA, audio: audioStat(), events: url.searchParams.has('debug') ? events : undefined })); }
+  if (url.pathname === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, uptimeSec: Math.round((Date.now() - BOOT) / 1000), operator: !!operator, asr: asr ? asr.status : 'off', engine: state.engine, viewers: viewers.size, opReconnects, transcript: transcript.length, dataDir: DATA, dataEnv: process.env.DATA_DIR || null, dataErrors, audio: audioStat(), events: url.searchParams.has('debug') ? events : undefined })); }
   if (url.pathname === '/usage') {
     if (OPERATOR_KEY && url.searchParams.get('key') !== OPERATOR_KEY) { res.writeHead(403); return res.end('forbidden'); }
     const from = Number(url.searchParams.get('from')) || 0, to = Number(url.searchParams.get('to')) || Date.now();
