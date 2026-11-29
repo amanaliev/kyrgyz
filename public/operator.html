@@ -3,76 +3,127 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Оператор · ololo live</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap&subset=cyrillic,cyrillic-ext" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=9">
+<title>Пульт · ololo live</title>
 <link rel="icon" href="/brand/mark.png">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap&subset=cyrillic,cyrillic-ext" rel="stylesheet">
+<link rel="stylesheet" href="/operator.css?v=10">
 </head>
-<body class="operator">
-<header>
-  <img id="logo" src="/brand/logo.png" alt="CreaPark" onerror="this.remove()">
-  <div class="live" id="live"><span class="dot"></span><span id="liveTxt">Нет связи</span></div>
-  <div class="chips" role="group" aria-label="Предпросмотр языка">
-    <button class="chip" data-l="ky" aria-pressed="false">Кыргызча</button>
-    <button class="chip" data-l="ru" aria-pressed="false">Русский</button>
-    <button class="chip" data-l="en" aria-pressed="false">English</button>
+<body>
+<header class="bar">
+  <img class="logo" src="/brand/logo.png" alt="CreaPark">
+  <div class="status">
+    <span class="pill" id="live"><i class="dot"></i><span id="liveTxt">Подключение…</span></span>
+    <span class="pill" id="role">—</span>
+    <span class="meter" title="Уровень звука, который получает сервер"><span class="lvlbar"><i id="lvl"></i></span><span id="lvlTxt">звук выключен</span></span>
+  </div>
+  <div class="actions">
+    <button class="btn take" id="takeover" hidden>Основной экран</button>
+    <button class="btn go" id="mic">Начать эфир</button>
   </div>
 </header>
-<form id="keyBox" class="row" autocomplete="off">
-  <input id="keyIn" type="password" placeholder="OPERATOR_KEY из Render" style="flex:1;min-height:44px;font-size:16px;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--top);color:var(--ink)">
-  <button class="btn">Войти</button>
+
+<div class="alert" id="alert" hidden></div>
+
+<form class="login" id="keyBox" autocomplete="off" hidden>
+  <img src="/brand/mark.png" alt="" width="96" height="96">
+  <h1>Пульт перевода</h1>
+  <p>Введите пароль оператора (OPERATOR_KEY из Render)</p>
+  <input id="keyIn" type="password" aria-label="Пароль оператора">
+  <button class="btn go">Войти</button>
 </form>
-<section id="op" aria-label="Оператор">
-  <div class="col">
-    <div class="row">
-      <button class="btn take" id="takeover" hidden>Основной экран</button>
-      <button class="btn" id="mic">Старт</button>
-      <button class="btn sec" id="clear">Очистить экран</button>
+
+<div class="layout" id="layout">
+  <section class="card stage" aria-label="Эфир">
+    <div class="stage-head">
+      <div class="kpis">
+        <span>Зрителей <b id="sV">0</b></span>
+        <span>Задержка <b id="sMs">–</b></span>
+        <span>Распознавание <b id="sA">выкл</b></span>
+      </div>
+      <div class="chips" role="group" aria-label="Язык перевода в предпросмотре">
+        <button class="chip" data-l="ky" aria-pressed="false">KY</button>
+        <button class="chip" data-l="ru" aria-pressed="false">RU</button>
+        <button class="chip" data-l="en" aria-pressed="false">EN</button>
+      </div>
     </div>
-    <div class="role" id="role"></div>
-    <div class="lvlrow"><div class="lvlbar"><i id="lvl"></i></div><span id="lvlTxt">звук выключен</span></div>
-    <div id="stat">Зрителей <b id="sV">0</b> · распознавание <b id="sA">off</b> · задержка <b id="sMs">–</b></div>
-    <div id="cost" aria-live="off">
-      <div class="c-head"><span id="cSince">Расходы</span><button class="c-reset" id="costReset">Сбросить</button></div>
+    <div class="pane" id="top"><div class="lbl">Оригинал со сцены</div><div id="topList"></div></div>
+    <div class="pane" id="bot"><div class="lbl" id="botLbl">Перевод</div><div id="botList"></div>
+      <button class="back" id="back" hidden>К последним фразам ↓</button></div>
+    <form class="manual" id="typeForm" autocomplete="off">
+      <input id="typeIn" placeholder="Вписать фразу вручную, если микрофон подвел" aria-label="Фраза вручную">
+      <button class="btn sec">Отправить</button>
+    </form>
+  </section>
+
+  <aside class="side">
+    <section class="card">
+      <h2>Звук и распознавание</h2>
+      <label for="dev">Источник звука</label>
+      <select id="dev"><option value="">По умолчанию</option></select>
+      <p class="hint">Лучше всего — линейный выход с пульта звукорежиссера. Для кыргызских спикеров выбирайте ElevenLabs</p>
+      <label for="engine">Движок</label>
+      <select id="engine">
+        <option value="soniox">Soniox · русский + английский</option>
+        <option value="elevenlabs">ElevenLabs · кыргызский + ru + en</option>
+      </select>
+      <label for="srcHint">Язык спикера</label>
+      <select id="srcHint">
+        <option value="auto">Определять автоматически</option>
+        <option value="ru">Русский</option>
+        <option value="en">Английский</option>
+        <option value="ky">Кыргызский</option>
+      </select>
+    </section>
+
+    <section class="card">
+      <h2>Глоссарий этого эфира</h2>
+      <textarea id="gloss" rows="4" placeholder="Имя Фамилия&#10;как слышится = как писать&#10;термин = KEEP"></textarea>
+      <p class="hint">Добавки к постоянному словарю: имена спикеров, названия. Постоянный словарь — в glossary.txt</p>
+    </section>
+
+    <section class="card cost">
+      <div class="h-row"><h2>Расходы</h2>
+        <select id="cPeriod" aria-label="Период">
+          <option value="all">За все время</option>
+          <option value="today">Сегодня</option>
+          <option value="yesterday">Вчера</option>
+          <option value="7d">7 дней</option>
+          <option value="30d">30 дней</option>
+          <option value="custom">Свой период…</option>
+        </select>
+      </div>
+      <div class="range" id="cRange" hidden>
+        <input type="date" id="cFrom" aria-label="С"><span>—</span><input type="date" id="cTo" aria-label="По">
+      </div>
       <div class="c-total"><span id="cTotal">$0.00</span><span id="cRate"></span></div>
       <div class="c-bar" id="cBar"><i class="b-claude"></i><i class="b-soniox"></i><i class="b-eleven"></i></div>
       <div class="c-rows" id="cRows"></div>
-      <div class="c-note">Render $7 в месяц отдельно · оценка по тарифам</div>
-    </div>
-    <div id="warn"></div>
-    <form id="typeForm" class="row" autocomplete="off">
-      <input id="typeIn" placeholder="Или впишите фразу и Enter" style="flex:1">
-    </form>
-  </div>
-  <div class="col">
-    <label for="dev">Источник звука (лучше выход с пульта)</label>
-    <select id="dev"><option value="">По умолчанию</option></select>
-    <label for="engine">Распознавание</label>
-    <select id="engine">
-      <option value="soniox">Soniox: русский + английский вперемешку</option>
-      <option value="elevenlabs">ElevenLabs: кыргызский + русский + английский</option>
-    </select>
-    <label for="srcHint">Язык спикера</label>
-    <select id="srcHint">
-      <option value="auto">Авто</option>
-      <option value="ru">Русский</option>
-      <option value="en">English</option>
-      <option value="ky">Кыргызча</option>
-    </select>
-  </div>
-  <div class="col">
-    <label for="gloss">Глоссарий: «термин = перевод» или «термин = KEEP», по строке</label>
-    <textarea id="gloss" placeholder="ololo = KEEP&#10;Teach for Kyrgyzstan = KEEP&#10;Парк креативных индустрий = Чыгармачыл индустриялар паркы"></textarea>
-    <div class="row"><a href="/#screen" target="_blank" style="color:var(--sun)">Экран сцены с QR</a> <a href="/" target="_blank" style="color:var(--sun)">Страница зрителя</a></div>
-    <div class="row dl"><span>Текст эфира:</span> <a href="#" data-lang="all">все языки</a> <a href="#" data-lang="orig">оригинал</a> <a href="#" data-lang="ky">KY</a> <a href="#" data-lang="ru">RU</a> <a href="#" data-lang="en">EN</a> <span id="tCount"></span></div>
-  </div>
-</section>
-<main>
-  <div class="pane" id="top"><div class="lbl">Сахнада · оригинал</div><div id="topList"></div></div>
-  <div class="pane" id="bot"><div class="lbl" id="botLbl">Кыргызча</div><div id="botList"></div></div>
-</main>
-<button id="back">Түз эфирге ↓</button>
-<footer>Держите вкладку открытой во время эфира</footer>
-<script src="/app.js?v=9"></script>
+      <p class="hint" id="cNote">Оценка по тарифам · Render $7 в месяц отдельно</p>
+    </section>
+
+    <section class="card">
+      <div class="h-row"><h2>Текст эфира</h2><span class="muted" id="tCount"></span></div>
+      <div class="dl">
+        <a href="#" data-lang="all" class="btn sec sm">Все языки</a>
+        <a href="#" data-lang="orig" class="btn sec sm">Оригинал</a>
+        <a href="#" data-lang="ky" class="btn sec sm">KY</a>
+        <a href="#" data-lang="ru" class="btn sec sm">RU</a>
+        <a href="#" data-lang="en" class="btn sec sm">EN</a>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Экраны</h2>
+      <div class="links">
+        <a href="/#screen" target="_blank" rel="noopener">Экран сцены с QR ↗</a>
+        <a href="/" target="_blank" rel="noopener">Страница зрителя ↗</a>
+        <a href="https://creapark.amanaliev.com/host" target="_blank" rel="noopener">Квиз ↗</a>
+      </div>
+      <button class="btn danger sm" id="clear">Очистить экраны зрителей</button>
+      <p class="hint">Текст эфира при этом сохраняется</p>
+    </section>
+  </aside>
+</div>
+<script src="/operator.js?v=10"></script>
 </body>
 </html>

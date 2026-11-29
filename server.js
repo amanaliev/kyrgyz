@@ -39,15 +39,48 @@ const PRICE = {
   claudeCacheWrite: num(process.env.CLAUDE_USD_CACHE_WRITE_MTOK, 2.5), claudeCacheRead: num(process.env.CLAUDE_USD_CACHE_READ_MTOK, 0.1),
   renderMonth: num(process.env.RENDER_USD_PER_MONTH, 7),
 };
-function freshCost() { return { since: Date.now(), sec: { soniox: 0, elevenlabs: 0 }, tok: { in: 0, out: 0, cw: 0, cr: 0 }, calls: 0 }; }
-let cost = freshCost();
-function costView() {
-  const soniox = cost.sec.soniox / 3600 * PRICE.sonioxHour;
-  const elevenlabs = cost.sec.elevenlabs / 3600 * PRICE.elevenHour;
-  const claude = (cost.tok.in * PRICE.claudeIn + cost.tok.out * PRICE.claudeOut + cost.tok.cw * PRICE.claudeCacheWrite + cost.tok.cr * PRICE.claudeCacheRead) / 1e6;
-  return { since: cost.since, soniox, elevenlabs, claude, total: soniox + elevenlabs + claude, sec: cost.sec, tok: cost.tok, calls: cost.calls, renderMonth: PRICE.renderMonth };
+// Usage is kept as one bucket per minute so any period can be priced later
+function writableDir(d) { try { fs.mkdirSync(d, { recursive: true }); fs.accessSync(d, fs.constants.W_OK); return d; } catch { return null; } }
+const DATA = writableDir(process.env.DATA_DIR || '') || writableDir(path.join(__dir, 'data')) || '/tmp';
+console.log('data dir', DATA, process.env.DATA_DIR && DATA !== process.env.DATA_DIR ? '(DATA_DIR not writable, using fallback: attach a Render disk)' : '');
+const USAGE_DIR = DATA;
+const USAGE_FILE = path.join(USAGE_DIR, 'usage.jsonl');
+const usage = new Map();            // minute (ms) -> {ss, es, ti, to, cw, cr, calls}
+const flushed = new Set();
+const blank = () => ({ ss: 0, es: 0, ti: 0, to: 0, cw: 0, cr: 0, calls: 0 });
+try {
+  for (const line of fs.readFileSync(USAGE_FILE, 'utf8').split('\n')) {
+    if (!line.trim()) continue;
+    try { const r = JSON.parse(line); const b = usage.get(r.m) || blank(); for (const k in b) b[k] += r[k] || 0; usage.set(r.m, b); flushed.add(r.m); } catch {}
+  }
+  console.log('usage restored', usage.size, 'minutes');
+} catch {}
+function addUsage(k, v) { const m = Math.floor(Date.now() / 60000) * 60000; const b = usage.get(m) || blank(); b[k] += v; usage.set(m, b); }
+function flushUsage(all) {
+  const cur = Math.floor(Date.now() / 60000) * 60000; const lines = [];
+  for (const [m, b] of usage) if (!flushed.has(m) && (all || m < cur)) { lines.push(JSON.stringify({ m, ...b })); flushed.add(m); }
+  if (lines.length) try { fs.appendFileSync(USAGE_FILE, lines.join('\n') + '\n'); } catch (e) { console.error('usage write', e.message); }
 }
-
+setInterval(() => flushUsage(false), 30000);
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { flushUsage(true); process.exit(0); });
+function priceOf(t) {
+  const soniox = t.ss / 3600 * PRICE.sonioxHour, elevenlabs = t.es / 3600 * PRICE.elevenHour;
+  const claude = (t.ti * PRICE.claudeIn + t.to * PRICE.claudeOut + t.cw * PRICE.claudeCacheWrite + t.cr * PRICE.claudeCacheRead) / 1e6;
+  return { soniox, elevenlabs, claude, total: soniox + elevenlabs + claude };
+}
+function usageReport(from, to) {
+  const t = blank(); let first = 0, last = 0; const byDay = new Map();
+  for (const [m, b] of usage) {
+    if (m < from || m > to) continue;
+    for (const k in t) t[k] += b[k];
+    if (!first || m < first) first = m; if (m > last) last = m;
+    const d = new Date(m + 6 * 3600e3).toISOString().slice(0, 10);
+    const day = byDay.get(d) || blank(); for (const k in day) day[k] += b[k]; byDay.set(d, day);
+  }
+  const allFirst = Math.min(...usage.keys(), Date.now());
+  return { from, to, first, last, recordingSince: allFirst, ...priceOf(t), sec: { soniox: t.ss, elevenlabs: t.es }, tok: { in: t.ti, out: t.to, cw: t.cw, cr: t.cr }, calls: t.calls,
+    days: [...byDay].sort().map(([day, b]) => ({ day, ...priceOf(b) })), renderMonth: PRICE.renderMonth };
+}
 // ---------- state ----------
 const state = {
   segs: [],            // last 200 segments
@@ -65,7 +98,13 @@ let asr = null;
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.svg': 'image/svg+xml' };
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
-  if (url.pathname === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, uptimeSec: Math.round((Date.now() - BOOT) / 1000), operator: !!operator, asr: asr ? asr.status : 'off', engine: state.engine, viewers: viewers.size, opReconnects, transcript: transcript.length, audio: audioStat(), events: url.searchParams.has('debug') ? events : undefined })); }
+  if (url.pathname === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, uptimeSec: Math.round((Date.now() - BOOT) / 1000), operator: !!operator, asr: asr ? asr.status : 'off', engine: state.engine, viewers: viewers.size, opReconnects, transcript: transcript.length, dataDir: DATA, audio: audioStat(), events: url.searchParams.has('debug') ? events : undefined })); }
+  if (url.pathname === '/usage') {
+    if (OPERATOR_KEY && url.searchParams.get('key') !== OPERATOR_KEY) { res.writeHead(403); return res.end('forbidden'); }
+    const from = Number(url.searchParams.get('from')) || 0, to = Number(url.searchParams.get('to')) || Date.now();
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+    return res.end(JSON.stringify(usageReport(from, to)));
+  }
   if (url.pathname === '/transcript') {
     if (OPERATOR_KEY && url.searchParams.get('key') !== OPERATOR_KEY) { res.writeHead(403); return res.end('forbidden'); }
     const fmt = url.searchParams.get('format') === 'json' ? 'json' : 'txt';
@@ -106,7 +145,7 @@ function broadcast(obj) {
   for (const o of ops) if (o.readyState === WebSocket.OPEN) o.send(msg);
 }
 function stats() {
-  for (const o of ops) send(o, { type: 'stats', role: o === operator ? 'main' : 'standby', screens: ops.size, viewers: viewers.size, engine: state.engine, asr: asr ? asr.status : 'off', cost: costView(), audio: audioStat(), transcript: transcript.length,
+  for (const o of ops) send(o, { type: 'stats', role: o === operator ? 'main' : 'standby', screens: ops.size, viewers: viewers.size, engine: state.engine, asr: asr ? asr.status : 'off', audio: audioStat(), transcript: transcript.length,
     keys: { anthropic: !!ANTHROPIC_API_KEY, soniox: !!SONIOX_API_KEY, elevenlabs: !!ELEVENLABS_API_KEY } });
 }
 setInterval(stats, 3000);
@@ -177,14 +216,12 @@ function onOperator(data, isBinary) {
   }
   else if (m.type === 'stop') { stopAsr(); }
   else if (m.type === 'text' && typeof m.text === 'string') { commitSegment(m.text, state.srcHint === 'auto' ? '' : state.srcHint); }
-  else if (m.type === 'resetCost') { cost = freshCost(); }
   else if (m.type === 'clear') { state.segs = []; state.partial = ''; broadcast({ type: 'clear' }); }
   stats();
 }
 
 // ---------- full transcript of the event (kept separately from the on-screen window) ----------
-const DATA_DIR = process.env.DATA_DIR || path.join(__dir, 'data');
-try { fs.mkdirSync(DATA_DIR, { recursive: true }); } catch {}
+const DATA_DIR = DATA;
 const dayKey = () => new Date(Date.now() + 6 * 3600e3).toISOString().slice(0, 10);   // Bishkek date
 const transcriptFile = d => path.join(DATA_DIR, `transcript-${d}.jsonl`);
 const transcript = [];
@@ -297,7 +334,7 @@ function sonioxAsr(withContext) {
   });
   ws.on('close', (code) => { if (!a.closed) { if (!a.failed) a.status = 'closed ' + code; flush(); if (!a.failed) asrDropped(a, 'soniox closed ' + code); } });
   ws.on('error', e => { a.status = 'error ' + e.message; console.error('soniox ws', e.message); });
-  a.audio = buf => { if (ws.readyState === WebSocket.OPEN) { ws.send(buf); cost.sec.soniox += buf.length / 32000; } else if (ws.readyState === WebSocket.CONNECTING && pending.length < 50) { pending.push(buf); cost.sec.soniox += buf.length / 32000; } };
+  a.audio = buf => { if (ws.readyState === WebSocket.OPEN) { ws.send(buf); addUsage('ss', buf.length / 32000); } else if (ws.readyState === WebSocket.CONNECTING && pending.length < 50) { pending.push(buf); addUsage('ss', buf.length / 32000); } };
   a.close = () => { a.closed = true; try { if (ws.readyState === WebSocket.OPEN) ws.send(''); setTimeout(() => ws.close(), 1500); } catch {} flush(); };
   return a;
 }
@@ -324,7 +361,7 @@ function elevenAsr() {
   });
   ws.on('close', code => { if (!a.closed) { a.status = 'closed ' + code; asrDropped(a, 'elevenlabs closed ' + code); } });
   ws.on('error', e => { a.status = 'error ' + e.message; });
-  a.audio = buf => { if (ws.readyState === WebSocket.OPEN) { sendAudio(buf); cost.sec.elevenlabs += buf.length / 32000; } else if (ws.readyState === WebSocket.CONNECTING && pending.length < 50) { pending.push(buf); cost.sec.elevenlabs += buf.length / 32000; } };
+  a.audio = buf => { if (ws.readyState === WebSocket.OPEN) { sendAudio(buf); addUsage('es', buf.length / 32000); } else if (ws.readyState === WebSocket.CONNECTING && pending.length < 50) { pending.push(buf); addUsage('es', buf.length / 32000); } };
   a.close = () => { a.closed = true; try { ws.close(); } catch {} };
   return a;
 }
@@ -366,7 +403,9 @@ const LAT2CYR = { 'ü': 'ү', 'Ü': 'Ү', 'ö': 'ө', 'Ö': 'Ө', 'ñ': 'ң', '�
   'e': 'е', 'E': 'Е', 'g': 'г', 'G': 'Г', 'h': 'х', 'H': 'Х', 'i': 'и', 'I': 'И', 'j': 'ж', 'J': 'Ж', 'k': 'к', 'K': 'К', 'l': 'л', 'L': 'Л', 'm': 'м', 'M': 'М', 'n': 'н', 'N': 'Н',
   'o': 'о', 'O': 'О', 'p': 'п', 'P': 'П', 'r': 'р', 'R': 'Р', 's': 'с', 'S': 'С', 't': 'т', 'T': 'Т', 'u': 'у', 'U': 'У', 'v': 'в', 'V': 'В', 'y': 'ы', 'Y': 'Ы', 'z': 'з', 'Z': 'З' };
 function fixMixedScript(text) {
-  return text.replace(/\p{L}+/gu, w => /\p{Script=Cyrillic}/u.test(w) && /\p{Script=Latin}/u.test(w) ? w.replace(/\p{Script=Latin}/gu, ch => LAT2CYR[ch] || ch) : w);
+  // "CreaParkтын" (Latin brand + Kyrgyz suffix) is fine; only fix words where Latin letters show up after Cyrillic ones ("Бүгün")
+  return text.replace(/\p{L}+/gu, w => /\p{Script=Cyrillic}/u.test(w) && /\p{Script=Latin}/u.test(w) && !/^\p{Script=Latin}+\p{Script=Cyrillic}+$/u.test(w)
+    ? w.replace(/\p{Script=Latin}/gu, ch => LAT2CYR[ch] || ch) : w);
 }
 // take the first complete {...} object, even if the model added a second one or text around it
 function firstJson(txt) {
@@ -394,8 +433,8 @@ async function translate(seg) {
   });
   const j = await r.json();
   const u = j.usage || {};
-  cost.calls++; cost.tok.in += u.input_tokens || 0; cost.tok.out += u.output_tokens || 0;
-  cost.tok.cw += u.cache_creation_input_tokens || 0; cost.tok.cr += u.cache_read_input_tokens || 0;
+  addUsage('calls', 1); addUsage('ti', u.input_tokens || 0); addUsage('to', u.output_tokens || 0);
+  addUsage('cw', u.cache_creation_input_tokens || 0); addUsage('cr', u.cache_read_input_tokens || 0);
   if (!r.ok) throw new Error(`anthropic ${r.status}: ${j.error?.message || ''}`);
   const txt = (j.content || []).map(c => c.text || '').join('');
   const out = firstJson(txt);

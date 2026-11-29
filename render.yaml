@@ -7,6 +7,10 @@ services:
     buildCommand: npm install
     startCommand: node server.js
     healthCheckPath: /health
+    disk:
+      name: data
+      mountPath: /var/data
+      sizeGB: 1
     domains:
       - translate.amanaliev.com
       - creapark.amanaliev.com
@@ -19,5 +23,7 @@ services:
         sync: false
       - key: ELEVENLABS_API_KEY
         sync: false
+      - key: DATA_DIR
+        value: /var/data
       - key: ANTHROPIC_MODEL
         value: claude-sonnet-5-5
