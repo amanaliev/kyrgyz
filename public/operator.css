@@ -130,3 +130,8 @@ textarea{resize:vertical;margin-top:10px;line-height:1.4}
 .aud-days{display:flex;align-items:flex-end;gap:5px;height:40px;margin-top:14px;padding-bottom:2px;border-bottom:1px solid var(--line)}
 .aud-days i{flex:0 0 16px;background:#3a3a3a;border-radius:3px 3px 0 0;position:relative;min-height:2px}
 .aud-days i.today{background:var(--lime)}
+
+/* UN profile */
+body[data-profile=un]{--bg:#06192C;--card:#0C2640;--card2:#12304F;--ink:#F3F7FA;--mute:#A7B8CA;--line:#1E3A57;--lime:#009EDB;--orange:#5CC1EE;--red:#0077B6;--green:#00A6A6}
+body[data-profile=un] .bar{background:rgba(6,25,44,.92)}
+.event{font-weight:700;font-size:15px;white-space:nowrap}

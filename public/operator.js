@@ -58,6 +58,7 @@ function connect() {
   ws.onopen = () => { retry = 0; setLive('on', 'Связь есть'); alert('net'); sendConfig(); if (running) sendJSON({ type: 'start' }); };
   ws.onmessage = e => {
     let m; try { m = JSON.parse(e.data) } catch { return }
+    if (m.type === 'init' && m.profile && $('profile')) $('profile').value = m.profile;
     if (m.type === 'init') { segs.clear(); (m.segs || []).forEach(upsert); partial = m.partial || ''; if (m.glossary && !$('gloss').value) $('gloss').value = m.glossary; render(true); }
     else if (m.type === 'seg') { upsert(m.seg); if (m.seg && m.seg.st === 'pending') partial = ''; render(); showLatency(); }
     else if (m.type === 'partial') { partial = m.text || ''; render(); }
@@ -74,7 +75,7 @@ function connect() {
   };
 }
 function sendJSON(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
-function sendConfig() { sendJSON({ type: 'config', glossary: $('gloss').value, srcHint: $('srcHint').value, engine: $('engine').value }); }
+function sendConfig() { sendJSON({ type: 'config', glossary: $('gloss').value, srcHint: $('srcHint').value, engine: $('engine').value, profile: $('profile').value }); }
 function applyRole(r) {
   role = r;
   const standby = r === 'standby';
@@ -204,6 +205,7 @@ $('clear').addEventListener('click', () => {   // two clicks within 3 s instead 
   armT = setTimeout(() => { b.classList.remove('armed'); b.textContent = 'Очистить экраны зрителей'; }, 3000);
 });
 document.querySelectorAll('.dl a').forEach(el => el.addEventListener('click', e => { e.preventDefault(); location.href = '/transcript?lang=' + el.dataset.lang + '&key=' + encodeURIComponent(key()); }));
+$('profile').addEventListener('change', () => { sendConfig(); setTimeout(() => location.reload(), 400); });
 for (const id of ['srcHint', 'engine', 'dev']) {
   $(id).value = store.get(id, $(id).value) || $(id).value;
   $(id).addEventListener('change', () => {

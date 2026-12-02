@@ -93,3 +93,11 @@ body.screen #top,body.screen #bot{padding-right:270px}
 .role.standby{color:var(--orange)}
 .dl{font-size:14px;color:var(--mute);gap:10px}
 .dl a{color:var(--sun)}
+
+/* UN profile */
+body[data-profile=un]{--bg:#06192C;--top:#0C2640;--ink:#F3F7FA;--mute:#A7B8CA;--line:#1E3A57;--sun:#009EDB;--orange:#5CC1EE;--red:#0077B6;--green:#00A6A6}
+body[data-profile=un] #bot{border-image:none;border-top-color:var(--sun)}
+body[data-profile=un] .chip[aria-pressed=true]{color:#04121F}
+body[data-profile=un] #qrbox{background:var(--bg)}
+.event{font-weight:700;font-size:15px;color:var(--ink);white-space:nowrap}
+body.screen .event{font-size:24px}

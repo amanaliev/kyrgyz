@@ -18,8 +18,28 @@ const ELEVENLABS_MODEL = process.env.ELEVENLABS_MODEL || 'scribe_v3_live';
 const readGloss = f => { try { return fs.readFileSync(path.join(__dir, f), 'utf8').split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')).join('\n'); } catch { return ''; } };
 const BASE_GLOSSARY = readGloss('glossary.txt');
 const RESIDENTS_GLOSSARY = readGloss('glossary-residents.txt');
-const asrGlossary = () => [state.glossary, BASE_GLOSSARY].filter(Boolean).join('\n');
-const fullGlossary = () => [state.glossary, BASE_GLOSSARY, RESIDENTS_GLOSSARY].filter(Boolean).join('\n');
+const UN_GLOSSARY = readGloss('glossary-un.txt');
+// Event profiles: branding of the viewer and operator pages plus the glossary that goes with the event
+const PROFILES = {
+  un: { title: 'UN Kyrgyzstan · котормо', event: 'UN Kyrgyzstan · CSO consultation', logo: '/brand/un/logo.png', mark: '/brand/un/mark.png', alt: 'United Nations Kyrgyzstan', asr: () => UN_GLOSSARY, full: () => UN_GLOSSARY },
+  creapark: { title: 'CreaPark 2026 · котормо', event: '', logo: '/brand/logo.png', mark: '/brand/mark.png', alt: 'CreaPark', asr: () => BASE_GLOSSARY, full: () => [BASE_GLOSSARY, RESIDENTS_GLOSSARY].filter(Boolean).join('\n') },
+};
+const prof = () => PROFILES[state.profile] || PROFILES.un;
+const asrGlossary = () => [state.glossary, prof().asr()].filter(Boolean).join('\n');
+const fullGlossary = () => [state.glossary, prof().full()].filter(Boolean).join('\n');
+const escAttr = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function brandHtml(html) {
+  const p = prof(), name = state.profile in PROFILES ? state.profile : 'un';
+  if (name === 'creapark') return html;
+  return html
+    .replace('<title>CreaPark 2026 · котормо</title>', '<title>' + escAttr(p.title) + '</title>')
+    .replace(/\/brand\/logo\.png/g, p.logo).replace(/\/brand\/mark\.png/g, p.mark)
+    .replace(/alt="CreaPark"/g, 'alt="' + escAttr(p.alt) + '"')
+    .replace(/(<img id="logo"[^>]*>)/, '$1<span class="event">' + escAttr(p.event) + '</span>')
+    .replace(/(<img class="logo"[^>]*>)/, '$1<span class="event">' + escAttr(p.event) + '</span>')
+    .replace(/<img ([^>]*src="\/brand\/un\/[^"]+"[^>]*)>/g, (m, a) => a.includes('onerror') ? m : '<img ' + a + ' onerror="this.remove()">')
+    .replace('<body', '<body data-profile="' + name + '"');
+}
 
 process.on('uncaughtException', e => console.error('uncaught', e && e.stack || e));
 process.on('unhandledRejection', e => console.error('unhandled', e && e.stack || e));
@@ -132,9 +152,12 @@ const state = {
   segs: [],            // last 200 segments
   partial: '',
   glossary: '',
+  profile: 'un',
   srcHint: 'auto',
   engine: SONIOX_API_KEY ? 'soniox' : 'elevenlabs',
 };
+const PROFILE_FILE = path.join(DATA, 'profile.json');
+try { const pf = JSON.parse(fs.readFileSync(PROFILE_FILE, 'utf8')); if (PROFILES[pf.profile]) state.profile = pf.profile; } catch { if (PROFILES[process.env.PROFILE]) state.profile = process.env.PROFILE; }
 const viewers = new Set();
 let operator = null, opGrace = null;
 const ops = new Set();   // every authenticated operator screen; `operator` is the main one
@@ -172,6 +195,7 @@ const server = http.createServer((req, res) => {
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); return res.end('not found'); }
     res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
+    if (p === '/index.html' || p === '/operator.html') return res.end(brandHtml(data.toString('utf8')));
     res.end(data);
   });
 });
@@ -206,7 +230,7 @@ wss.on('connection', (ws, req) => {
     if (OPERATOR_KEY && url.searchParams.get('key') !== OPERATOR_KEY) { send(ws, { type: 'error', error: 'bad_key' }); return ws.close(4001, 'bad key'); }
     ws.who = (req.headers['x-forwarded-for'] || '').split(',')[0] + ' ' + (req.headers['user-agent'] || '').slice(0, 40);
     ops.add(ws);
-    send(ws, { type: 'init', segs: state.segs.slice(-80), partial: state.partial, glossary: state.glossary, srcHint: state.srcHint, engine: state.engine });
+    send(ws, { type: 'init', segs: state.segs.slice(-80), partial: state.partial, glossary: state.glossary, srcHint: state.srcHint, engine: state.engine, profile: state.profile });
     if (!operator) makeMain(ws, 'connected'); else { send(ws, { type: 'role', role: 'standby' }); ev('standby screen connected', ws.who); }
     ws.on('message', (data, isBinary) => {
       if (operator === ws) return onOperator(data, isBinary);
@@ -259,6 +283,7 @@ function onOperator(data, isBinary) {
     if (typeof m.glossary === 'string') state.glossary = m.glossary.slice(0, 8000);
     if (['auto', 'ru', 'en', 'ky'].includes(m.srcHint)) state.srcHint = m.srcHint;
     if (['soniox', 'elevenlabs'].includes(m.engine)) state.engine = m.engine;
+    if (PROFILES[m.profile] && m.profile !== state.profile) { state.profile = m.profile; ev('profile', m.profile); fs.writeFile(PROFILE_FILE, JSON.stringify({ profile: m.profile }), () => {}); }
   } else if (m.type === 'start') {
     const healthy = asr && !asr.closed && asr.engine === state.engine && /listening|connecting/.test(asr.status);
     if (m.force || !healthy) startAsr();

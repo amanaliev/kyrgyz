@@ -1,0 +1,91 @@
+# Словарь для мероприятий ООН в Кыргызстане · консультация с гражданским обществом, 4 декабря 2026
+# Форматы строк такие же, как в glossary.txt:
+#   Имя или термин                 правильное написание (в английском транслитерируется)
+#   как слышится = как писать
+#   термин = KEEP                  оставить как есть во всех языках
+#   термин = ky: вариант; en: вариант
+# Важные имена и термины держим выше: первые строки уходят и в распознавание речи
+
+## Ведущие и организаторы
+Брайан Уильямс = en: Brian Williams; ky: Брайан Уильямс
+Мунаввар Алам = en: Munawwar Alam
+Каныкей Эргешова = en: Kanykei Ergesheva
+Данияр Аманалиев = en: Daniar Amanaliev
+Мээрим = en: Meerim
+Чингиз = en: Chingiz
+Жибек = en: Zhibek
+
+## ООН и процесс
+ООН = en: UN; ky: БУУ
+Организация Объединенных Наций = en: United Nations; ky: Бириккен Улуттар Уюму
+Резидент-координатор ООН = en: UN Resident Coordinator; ky: БУУнун резидент-координатору
+Офис резидент-координатора = en: Resident Coordinator's Office; ky: Резидент-координатордун кеңсеси
+RCO = KEEP
+UNCT = KEEP
+страновая команда ООН = en: UN Country Team; ky: БУУнун өлкөлүк командасы
+Рамочная программа сотрудничества = en: Cooperation Framework; ky: Кызматташуу боюнча алкактык программа
+UNSDCF = KEEP
+UNCA = KEEP
+страновой анализ ООН = en: UN Country Analysis; ky: БУУнун өлкөлүк талдоосу
+Цели устойчивого развития = en: Sustainable Development Goals; ky: Туруктуу өнүгүү максаттары
+ЦУР = en: SDGs; ky: ТӨМ
+Повестка дня на период до 2030 года = en: 2030 Agenda; ky: 2030-жылга чейинки күн тартиби
+Национальная программа развития до 2030 года = en: National Development Programme until 2030; ky: 2030-жылга чейинки Улуттук өнүгүү программасы
+правило Чатем-хауса = en: Chatham House Rule; ky: Чатэм-Хаус эрежеси
+Chatham House = KEEP
+World Café = KEEP
+ворлд кафе = World Café
+форсайт = en: foresight; ky: форсайт
+гражданское общество = en: civil society; ky: жарандык коом
+организации гражданского общества = en: civil society organisations; ky: жарандык коомдун уюмдары
+НКО = en: NGOs; ky: КЭУ
+НПО = en: NGOs; ky: БӨУ
+CSO = KEEP
+никого не оставить позади = en: leave no one behind; ky: эч кимди артта калтырбоо
+LNOB = KEEP
+UN House = KEEP
+Дом ООН = en: UN House; ky: БУУ үйү
+Министерство экономики и коммерции = en: Ministry of Economy and Commerce; ky: Экономика жана коммерция министрлиги
+
+## Агентства ООН
+UNICEF = KEEP
+ЮНИСЕФ = en: UNICEF; ky: ЮНИСЕФ
+UNDP = KEEP
+ПРООН = en: UNDP; ky: БУУӨП
+UN Women = KEEP
+ООН-Женщины = en: UN Women; ky: БУУ-Аялдар
+UNFPA = KEEP
+ЮНФПА = en: UNFPA
+WFP = KEEP
+ВПП = en: WFP
+FAO = KEEP
+ФАО = en: FAO
+WHO = KEEP
+ВОЗ = en: WHO; ky: ДСУ
+ILO = KEEP
+МОТ = en: ILO; ky: ЭЭУ
+UNESCO = KEEP
+ЮНЕСКО = en: UNESCO
+UNHCR = KEEP
+УВКБ ООН = en: UNHCR
+OHCHR = KEEP
+УВКПЧ = en: OHCHR
+IOM = KEEP
+МОМ = en: IOM; ky: ЭМУ
+UNODC = KEEP
+UNIDO = KEEP
+ЮНИДО = en: UNIDO
+UNEP = KEEP
+UNAIDS = KEEP
+ЮНЭЙДС = en: UNAIDS
+
+## Места
+Бишкек
+Ош
+Баткен
+Нарын
+Талас
+Джалал-Абад = ky: Жалал-Абад; en: Jalal-Abad
+Иссык-Куль = ky: Ысык-Көл; en: Issyk-Kul
+Чуй = ky: Чүй; en: Chui
+Узген = ky: Өзгөн; en: Uzgen

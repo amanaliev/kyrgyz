@@ -9,7 +9,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = { get(k, d) { try { return localStorage.getItem(k) ?? d } catch { return d } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} } };
 
-let tgt = store.get('tgt', 'ky'); if (!LBL[tgt]) tgt = 'ky';
+let tgt = new URLSearchParams(location.search).get('lang') || store.get('tgt', 'ky'); if (!LBL[tgt]) tgt = 'ky';
 const segs = new Map(); let partial = ''; let ws = null; let lat = [];
 
 function setTgt(l) {

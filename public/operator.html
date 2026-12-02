@@ -6,7 +6,7 @@
 <title>Пульт · ololo live</title>
 <link rel="icon" href="/brand/mark.png">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap&subset=cyrillic,cyrillic-ext" rel="stylesheet">
-<link rel="stylesheet" href="/operator.css?v=13">
+<link rel="stylesheet" href="/operator.css?v=14">
 </head>
 <body>
 <header class="bar">
@@ -58,6 +58,12 @@
   <aside class="side">
     <section class="card">
       <h2>Звук и распознавание</h2>
+      <label for="profile">Оформление и глоссарий</label>
+      <select id="profile">
+        <option value="un">ООН · консультация с гражданским обществом</option>
+        <option value="creapark">CreaPark 2026</option>
+      </select>
+      <p class="hint">После смены перезагрузите страницы зрителей и экран сцены</p>
       <label for="dev">Источник звука</label>
       <select id="dev"><option value="">По умолчанию</option></select>
       <p class="hint">Лучше всего — линейный выход с пульта звукорежиссера. Для кыргызских спикеров выбирайте ElevenLabs</p>
@@ -136,6 +142,6 @@
     </section>
   </aside>
 </div>
-<script src="/operator.js?v=13"></script>
+<script src="/operator.js?v=14"></script>
 </body>
 </html>
