@@ -187,6 +187,9 @@ if (isOp) {
 // ---------- QR for stage screen ----------
 if (isScreen && window.QRCode) { try { new QRCode($('qr'), { text: location.origin + '/', width: 182, height: 182, correctLevel: QRCode.CorrectLevel.M }); } catch { $('qr').textContent = location.origin; } }
 else if (isScreen) $('qr').textContent = location.origin;
+// stage screen: the QR card always starts below the header (the language triangle makes the header taller)
+function placeQr() { const h = document.querySelector('header'); if (h) $('qrbox').style.top = Math.round(h.getBoundingClientRect().bottom + 14) + 'px'; }
+if (isScreen) { placeQr(); addEventListener('resize', placeQr); new ResizeObserver(placeQr).observe(document.querySelector('header')); }
 
 setTgt(tgt);
 connect();
