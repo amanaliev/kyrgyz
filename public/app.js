@@ -12,16 +12,18 @@ const store = { get(k, d) { try { return localStorage.getItem(k) ?? d } catch { 
 let tgt = new URLSearchParams(location.search).get('lang') || store.get('tgt', 'ky'); if (!LBL[tgt]) tgt = 'ky';
 const segs = new Map(); let partial = ''; let ws = null; let lat = [];
 
-// Viewer language triangle: the two languages translated from sit on top, the one translated into sits at the bottom vertex
+// Viewer language triangle: the languages translated from sit on the top vertices, the one translated into at the bottom.
+// Each language is one button that glides between vertices when the target changes
 const TO = { ky: 'Кыргызчага которуу', ru: 'Перевести на русский', en: 'Translate into English' };
 function drawTri() {
-  if (!$('tri')) return;
+  const tri = $('tri'); if (!tri) return;
   const [a, b] = Object.keys(LBL).filter(x => x !== tgt);
-  for (const [id, l] of [['triA', a], ['triB', b], ['triT', tgt]]) {
-    const el = $(id); el.dataset.l = l; el.textContent = LBL[l];
-    if (id !== 'triT') { el.title = TO[l]; el.setAttribute('aria-label', TO[l]); }
-  }
-  $('tri').classList.remove('swap'); void $('tri').offsetWidth; $('tri').classList.add('swap');
+  tri.querySelectorAll('.vx').forEach(el => {
+    const l = el.dataset.l, pos = l === tgt ? 't' : l === a ? 'a' : 'b';
+    el.dataset.pos = pos;
+    el.setAttribute('aria-pressed', String(pos === 't'));
+    el.title = pos === 't' ? LBL[l] : TO[l];
+  });
 }
 function setTgt(l) {
   tgt = l; store.set('tgt', l);
@@ -30,7 +32,7 @@ function setTgt(l) {
   $('botLbl').textContent = LBL[l]; render(true);
 }
 document.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => setTgt(b.dataset.l)));
-['triA', 'triB'].forEach(id => $(id)?.addEventListener('click', () => setTgt($(id).dataset.l)));
+document.querySelectorAll('#tri .vx').forEach(b => b.addEventListener('click', () => { if (b.dataset.l !== tgt) setTgt(b.dataset.l); }));
 
 const nearBottom = el => el.scrollHeight - el.scrollTop - el.clientHeight < 80;
 function render(force) {
@@ -50,7 +52,7 @@ function render(force) {
 }
 $('bot').addEventListener('scroll', () => { $('back').style.display = nearBottom($('bot')) ? 'none' : 'block'; });
 $('back').addEventListener('click', () => render(true));
-function setLive(on, txt) { $('live').classList.toggle('on', on); $('liveTxt').textContent = txt; }
+function setLive(on, txt) { $('live').classList.toggle('on', on); $('tri')?.classList.toggle('flow', on); $('liveTxt').textContent = txt; }
 
 function upsert(s) {
   if (!s || typeof s.id !== 'string') return;
