@@ -12,12 +12,25 @@ const store = { get(k, d) { try { return localStorage.getItem(k) ?? d } catch { 
 let tgt = new URLSearchParams(location.search).get('lang') || store.get('tgt', 'ky'); if (!LBL[tgt]) tgt = 'ky';
 const segs = new Map(); let partial = ''; let ws = null; let lat = [];
 
+// Viewer language triangle: the two languages translated from sit on top, the one translated into sits at the bottom vertex
+const TO = { ky: 'Кыргызчага которуу', ru: 'Перевести на русский', en: 'Translate into English' };
+function drawTri() {
+  if (!$('tri')) return;
+  const [a, b] = Object.keys(LBL).filter(x => x !== tgt);
+  for (const [id, l] of [['triA', a], ['triB', b], ['triT', tgt]]) {
+    const el = $(id); el.dataset.l = l; el.textContent = LBL[l];
+    if (id !== 'triT') { el.title = TO[l]; el.setAttribute('aria-label', TO[l]); }
+  }
+  $('tri').classList.remove('swap'); void $('tri').offsetWidth; $('tri').classList.add('swap');
+}
 function setTgt(l) {
   tgt = l; store.set('tgt', l);
   document.querySelectorAll('.chip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.l === l)));
+  drawTri();
   $('botLbl').textContent = LBL[l]; render(true);
 }
 document.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => setTgt(b.dataset.l)));
+['triA', 'triB'].forEach(id => $(id)?.addEventListener('click', () => setTgt($(id).dataset.l)));
 
 const nearBottom = el => el.scrollHeight - el.scrollTop - el.clientHeight < 80;
 function render(force) {
