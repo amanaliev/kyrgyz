@@ -131,3 +131,6 @@ body.embed header .tri{margin:0 auto}
 body.embed #top{flex-basis:34%}
 body.embed footer{font-size:11px;padding:4px 10px}
 body.embed #liveTxt{display:none}
+/* stage view embedded in another site's hall screen (un.ololo.city): that site has its own QR, so none here */
+body.screen.embed #qrbox{display:none}
+body.screen.embed #top,body.screen.embed #bot{padding-right:24px}
