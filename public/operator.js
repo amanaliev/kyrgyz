@@ -59,11 +59,14 @@ function connect() {
   ws.onmessage = e => {
     let m; try { m = JSON.parse(e.data) } catch { return }
     if (m.type === 'init' && m.profile && $('profile')) $('profile').value = m.profile;
-    if (m.type === 'init') { segs.clear(); (m.segs || []).forEach(upsert); partial = m.partial || ''; if (m.glossary && !$('gloss').value) $('gloss').value = m.glossary; render(true); }
+    if (m.type === 'init') { segs.clear(); (m.segs || []).forEach(upsert); partial = m.partial || ''; syncGloss(m.glossary || ''); render(true); }
     else if (m.type === 'seg') { upsert(m.seg); if (m.seg && m.seg.st === 'pending') partial = ''; render(); showLatency(); }
     else if (m.type === 'partial') { partial = m.text || ''; render(); }
     else if (m.type === 'clear') { segs.clear(); partial = ''; render(true); }
     else if (m.type === 'role') applyRole(m.role);
+    else if (m.type === 'gl') glShow(m);
+    else if (m.type === 'gl.suggest') glSuggestShow(m);
+    else if (m.type === 'gl.error') { $('glMsg').textContent = '⚠ ' + m.error; $('glSuggest').disabled = false; $('glSug').hidden = false; $('glSug').textContent = '⚠ ' + m.error; }
     else if (m.type === 'stats') { if (m.role && m.role !== role) applyRole(m.role); stats(m); }
     else if (m.type === 'error' && m.error === 'bad_key') { store.set('opkey', ''); showLogin('Неверный пароль'); }
   };
@@ -75,7 +78,14 @@ function connect() {
   };
 }
 function sendJSON(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
-function sendConfig() { sendJSON({ type: 'config', glossary: $('gloss').value, srcHint: $('srcHint').value, engine: $('engine').value, profile: $('profile').value }); }
+// the event glossary lives on the server: a laptop only sends it after it has seen the server copy, so an empty laptop never wipes it
+let glSynced = false;
+function sendConfig() { const c = { type: 'config', srcHint: $('srcHint').value, engine: $('engine').value, profile: $('profile').value }; if (glSynced) c.glossary = $('gloss').value; sendJSON(c); }
+function syncGloss(server) {
+  if (server) { $('gloss').value = server; store.set('gloss', server); }
+  glSynced = true;
+  if (!server && $('gloss').value) sendConfig();   // first run: move what this laptop had to the server
+}
 function applyRole(r) {
   role = r;
   const standby = r === 'standby';
@@ -86,7 +96,20 @@ function applyRole(r) {
   alert('role', standby ? 'Эфиром управляет другой экран. Нажмите «Основной экран», чтобы забрать управление' : '');
 }
 const ASR = { off: 'выкл', listening: 'слушает', connecting: 'подключается' };
+function glStatus(g) {
+  if (!g) return;
+  const when = g.savedAt ? new Date(g.savedAt).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+  const name = $('profile')?.selectedOptions[0]?.textContent || g.key;
+  const el = $('glStatus');
+  el.className = 'gl-status ' + (g.asrStale ? 'warn' : 'ok');
+  el.innerHTML = (g.asrStale ? '<b>⚠ Словарь изменился после старта распознавания</b>, перевод уже на новом, распознавание на старом' : '<b>✓ Словарь работает</b>')
+    + `<br>Постоянный «${esc(name)}»: ${g.lines} ${plural(g.lines, 'строка', 'строки', 'строк')}, сохранен ${when}${g.by ? ' (' + esc(g.by) + ')' : ''}`
+    + `<br>Добавки эфира: ${g.eventLines} ${plural(g.eventLines, 'строка', 'строки', 'строк')} · подсказок в распознавание: ${g.asrTerms}`;
+  $('glRestart').hidden = !g.asrStale;
+}
 function stats(m) {
+  if (m.gl) GL_LAST = m.gl;
+  glStatus(m.gl);
   $('sV').textContent = m.viewers;
   if (m.audience) {
     const a = m.audience; $('aNow').textContent = a.now; $('aPeak').textContent = a.peakToday; $('aToday').textContent = a.today; $('aAll').textContent = a.all;
@@ -216,6 +239,40 @@ for (const id of ['srcHint', 'engine', 'dev']) {
   });
 }
 $('gloss').value = store.get('gloss', '');
+
+// ---------- permanent glossary: on the server disk, edited here, grows after every event ----------
+let glDirty = false;
+$('glOpen').addEventListener('click', () => { const open = $('glPanel').hidden; $('glPanel').hidden = !open; if (open) sendJSON({ type: 'gl.get', key: $('profile').value }); });
+$('glText').addEventListener('input', () => { glDirty = true; $('glMsg').textContent = 'не сохранено'; });
+$('glSave').addEventListener('click', () => { sendJSON({ type: 'gl.save', key: $('profile').value, text: $('glText').value }); $('glMsg').textContent = 'сохраняю…'; });
+$('glHist').addEventListener('change', () => {
+  const id = $('glHist').value; if (!id) return;
+  if (confirm('Вернуть эту версию? Текущая сохранится в истории')) sendJSON({ type: 'gl.restore', key: $('profile').value, id });
+  $('glHist').value = '';
+});
+$('glDl').addEventListener('click', e => { e.preventDefault(); location.href = '/glossary.txt?event=1&p=' + $('profile').value + '&key=' + encodeURIComponent(key()); });
+$('glRestart').addEventListener('click', () => sendJSON({ type: 'start', force: true }));
+$('glSuggest').addEventListener('click', () => { $('glSuggest').disabled = true; $('glSug').hidden = false; $('glSug').textContent = 'Читаю эфир и ищу, чего не хватает в словаре… до минуты'; sendJSON({ type: 'gl.suggest', key: $('profile').value }); });
+function glShow(m) {
+  if (!glDirty || m.saved || m.restored || m.added !== undefined) { $('glText').value = m.text; glDirty = false; }
+  $('glMsg').textContent = m.saved ? '✓ сохранено' : m.restored ? '✓ версия возвращена' : m.added !== undefined ? `✓ добавлено строк: ${m.added}` : '';
+  $('glHist').innerHTML = '<option value="">Вернуть версию…</option>' + (m.history || []).map(h => `<option value="${esc(h.id)}">${esc(h.at.slice(0, 16).replace('T', ' '))} · ${h.lines} строк</option>`).join('');
+  glStatus({ ...m.info, eventLines: GL_LAST.eventLines ?? 0, asrTerms: GL_LAST.asrTerms ?? 0, asrStale: GL_LAST.asrStale });
+}
+let GL_LAST = {};
+function glSuggestShow(m) {
+  if (m.busy) return;
+  $('glSuggest').disabled = false;
+  const items = m.items || [];
+  if (!items.length) { $('glSug').textContent = 'Новых слов не нашлось: словарь уже покрывает этот эфир'; return; }
+  $('glSug').innerHTML = `<b>Предложения из эфира (${items.length})</b><div>` + items.map((x, i) => `<label><input type="checkbox" data-i="${i}" checked><span><code>${esc(x.line)}</code><small>${esc(x.why)}</small></span></label>`).join('')
+    + `</div><div class="gl-btns"><button type="button" class="btn sm go" id="glAdd">Добавить отмеченные в постоянный словарь</button><button type="button" class="btn sm sec" id="glSugClose">Закрыть</button></div>`;
+  $('glAdd').onclick = () => {
+    const lines = [...$('glSug').querySelectorAll('input:checked')].map(c => items[+c.dataset.i].line);
+    sendJSON({ type: 'gl.add', key: $('profile').value, lines }); $('glSug').hidden = true;
+  };
+  $('glSugClose').onclick = () => { $('glSug').hidden = true; };
+}
 let gT; $('gloss').addEventListener('input', () => { store.set('gloss', $('gloss').value); clearTimeout(gT); gT = setTimeout(sendConfig, 600); });
 
 // ---------- login ----------

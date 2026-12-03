@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { attachQuiz } from './quiz.js';
+import makeGlossary from './glossary.js';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -15,14 +16,12 @@ const SONIOX_API_KEY = process.env.SONIOX_API_KEY || '';
 const SONIOX_MODEL = process.env.SONIOX_MODEL || 'stt-rt-v6';
 const ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY || '';
 const ELEVENLABS_MODEL = process.env.ELEVENLABS_MODEL || 'scribe_v3_live';
-const readGloss = f => { try { return fs.readFileSync(path.join(__dir, f), 'utf8').split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')).join('\n'); } catch { return ''; } };
-const BASE_GLOSSARY = readGloss('glossary.txt');
-const RESIDENTS_GLOSSARY = readGloss('glossary-residents.txt');
-const UN_GLOSSARY = readGloss('glossary-un.txt');
+// Glossaries live on the Render disk (see glossary.js); the repo .txt files only seed them on the first run
+const GL_SEEDS = { un: ['glossary-un.txt'], creapark: ['glossary.txt', 'glossary-residents.txt'] };
 // Event profiles: branding of the viewer and operator pages plus the glossary that goes with the event
 const PROFILES = {
-  un: { title: 'UN Kyrgyzstan · котормо', event: 'UN Kyrgyzstan · CSO consultation', logo: '/brand/un/logo.png', mark: '/brand/un/mark.png', alt: 'United Nations Kyrgyzstan', asr: () => UN_GLOSSARY, full: () => UN_GLOSSARY },
-  creapark: { title: 'CreaPark 2026 · котормо', event: '', logo: '/brand/logo.png', mark: '/brand/mark.png', alt: 'CreaPark', asr: () => BASE_GLOSSARY, full: () => [BASE_GLOSSARY, RESIDENTS_GLOSSARY].filter(Boolean).join('\n') },
+  un: { title: 'UN Kyrgyzstan · котормо', event: 'UN Kyrgyzstan · CSO consultation', logo: '/brand/un/logo.png', mark: '/brand/un/mark.png', alt: 'United Nations Kyrgyzstan', asr: () => GL.active('un'), full: () => GL.active('un') },
+  creapark: { title: 'CreaPark 2026 · котормо', event: '', logo: '/brand/logo.png', mark: '/brand/mark.png', alt: 'CreaPark', asr: () => GL.active('creapark'), full: () => GL.active('creapark') },
 };
 const prof = () => PROFILES[state.profile] || PROFILES.un;
 const asrGlossary = () => [state.glossary, prof().asr()].filter(Boolean).join('\n');
@@ -157,6 +156,13 @@ const state = {
   engine: ELEVENLABS_API_KEY ? 'elevenlabs' : 'soniox',   // ElevenLabs first: it hears Kyrgyz, Soniox does not
 };
 const PROFILE_FILE = path.join(DATA, 'profile.json');
+const GL = makeGlossary({ DATA, dir: __dir, seeds: GL_SEEDS, ev: (...a) => ev(...a) });
+for (const k of Object.keys(GL_SEEDS)) GL.raw(k);   // seed the disk copies on the first boot
+// this event's additions (speaker and participant names): kept on the disk too, never in the public repo
+const EVENT_GL_FILE = path.join(DATA, 'glossary', 'event.txt');
+try { state.glossary = fs.readFileSync(EVENT_GL_FILE, 'utf8').slice(0, 8000); } catch {}
+const glHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return h; };
+const asrTerms = () => glossaryTerms().filter(t => t.length <= 20).slice(0, 50);
 try { const pf = JSON.parse(fs.readFileSync(PROFILE_FILE, 'utf8')); if (PROFILES[pf.profile]) state.profile = pf.profile; } catch { if (PROFILES[process.env.PROFILE]) state.profile = process.env.PROFILE; }
 const viewers = new Set();
 let operator = null, opGrace = null;
@@ -173,6 +179,12 @@ const server = http.createServer((req, res) => {
     const from = Number(url.searchParams.get('from')) || 0, to = Number(url.searchParams.get('to')) || Date.now();
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     return res.end(JSON.stringify(usageReport(from, to)));
+  }
+  if (url.pathname === '/glossary.txt') {
+    if (OPERATOR_KEY && url.searchParams.get('key') !== OPERATOR_KEY) { res.writeHead(403); return res.end('operator key needed'); }
+    const k = PROFILES[url.searchParams.get('p')] ? url.searchParams.get('p') : state.profile;
+    res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'content-disposition': `attachment; filename="glossary-${k}-${dayKey()}.txt"`, 'cache-control': 'no-store' });
+    return res.end(GL.raw(k) + (url.searchParams.has('event') ? '\n\n## Добавки эфира\n' + state.glossary : ''));
   }
   if (url.pathname === '/transcript') {
     if (OPERATOR_KEY && url.searchParams.get('key') !== OPERATOR_KEY) { res.writeHead(403); return res.end('forbidden'); }
@@ -216,7 +228,9 @@ function broadcast(obj) {
 }
 function stats() {
   for (const o of ops) send(o, { type: 'stats', role: o === operator ? 'main' : 'standby', screens: ops.size, viewers: viewers.size, engine: state.engine, asr: asr ? asr.status : 'off', audio: audioStat(), transcript: transcript.length, audience: audience(),
-    keys: { anthropic: !!ANTHROPIC_API_KEY, soniox: !!SONIOX_API_KEY, elevenlabs: !!ELEVENLABS_API_KEY } });
+    keys: { anthropic: !!ANTHROPIC_API_KEY, soniox: !!SONIOX_API_KEY, elevenlabs: !!ELEVENLABS_API_KEY },
+    gl: { ...GL.info(state.profile), eventLines: GL.parse(state.glossary).split('\n').filter(Boolean).length, asrTerms: asrTerms().length,
+      asrStale: !!(asr && !asr.closed && asr.glHash !== undefined && asr.glHash !== glHash(asrGlossary())) } });
 }
 setInterval(stats, 3000);
 setInterval(() => { for (const ws of wss.clients) { if (ws.alive === false) { ws.terminate(); continue; } ws.alive = false; ws.ping(); } }, 25000);
@@ -280,7 +294,10 @@ function onOperator(data, isBinary) {
   }
   let m; try { m = JSON.parse(data.toString()); } catch { return; }
   if (m.type === 'config') {
-    if (typeof m.glossary === 'string') state.glossary = m.glossary.slice(0, 8000);
+    if (typeof m.glossary === 'string' && m.glossary.slice(0, 8000) !== state.glossary) {
+      state.glossary = m.glossary.slice(0, 8000);
+      fs.writeFile(EVENT_GL_FILE, state.glossary, e => { if (e) console.error('event glossary', e.message); });
+    }
     if (['auto', 'ru', 'en', 'ky'].includes(m.srcHint)) state.srcHint = m.srcHint;
     if (['soniox', 'elevenlabs'].includes(m.engine)) state.engine = m.engine;
     if (PROFILES[m.profile] && m.profile !== state.profile) { state.profile = m.profile; ev('profile', m.profile); fs.writeFile(PROFILE_FILE, JSON.stringify({ profile: m.profile }), () => {}); }
@@ -291,7 +308,47 @@ function onOperator(data, isBinary) {
   else if (m.type === 'stop') { stopAsr(); }
   else if (m.type === 'text' && typeof m.text === 'string') { commitSegment(m.text, state.srcHint === 'auto' ? '' : state.srcHint); }
   else if (m.type === 'clear') { state.segs = []; state.partial = ''; broadcast({ type: 'clear' }); }
+  else if (m.type && m.type.startsWith('gl.')) { onGlossary(m).catch(e => send(operator, { type: 'gl.error', error: String(e.message || e).slice(0, 300) })); }
   stats();
+}
+
+// ---------- glossary from the operator panel ----------
+async function onGlossary(m) {
+  const key = PROFILES[m.key] ? m.key : state.profile;
+  const reply = extra => send(operator, { type: 'gl', key, text: GL.raw(key), info: GL.info(key), history: GL.history(key), ...extra });
+  if (m.type === 'gl.get') return reply();
+  if (m.type === 'gl.save' && typeof m.text === 'string') { GL.save(key, m.text, 'operator'); return reply({ saved: true }); }
+  if (m.type === 'gl.restore') { GL.restore(key, String(m.id || '')); return reply({ restored: true }); }
+  if (m.type === 'gl.add' && Array.isArray(m.lines)) { const r = GL.append(key, m.lines.slice(0, 100), 'from event'); return reply({ added: r.added }); }
+  if (m.type === 'gl.suggest') { send(operator, { type: 'gl.suggest', busy: true }); const items = await suggestTerms(key); return send(operator, { type: 'gl.suggest', key, items }); }
+}
+// After an event: look at what was said and how the model had to correct recognition, propose new glossary lines
+async function suggestTerms(key) {
+  if (!ANTHROPIC_API_KEY) throw new Error('no ANTHROPIC_API_KEY');
+  const today = dayKey();
+  let rows = transcript.filter(r => new Date(r.t + 6 * 3600e3).toISOString().slice(0, 10) === today);
+  if (rows.length < 20) rows = transcript.slice(-400);
+  rows = rows.slice(-400);
+  if (!rows.length) throw new Error('В этом эфире пока нет текста');
+  const norm = t => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const fixes = rows.filter(r => r[r.src] && norm(r[r.src]) !== norm(r.orig)).slice(-80).map(r => `heard: ${r.orig}\nfixed: ${r[r.src]}`);
+  const sample = rows.map(r => `- ${r.ru || r.orig}`).join('\n').slice(-30000);
+  const user = `Current glossary:\n${(GL.active(key) + '\n' + state.glossary).trim().slice(0, 20000)}\n\nRecognition fixes the translator had to make (raw speech recognition, then corrected source text):\n${fixes.join('\n\n').slice(0, 20000) || '(none)'}\n\nWhat was said (Russian version):\n${sample}`;
+  const sys = `You maintain the glossary of a live Kyrgyz/Russian/English stage translator used at UN and civil society events in Kyrgyzstan.
+Propose at most 30 NEW glossary lines that would make the next event better: names, organisations, programmes and terms that came up and are missing, misrecognitions worth fixing ("heard = written"), and terms whose Kyrgyz or English rendering should be fixed ("term = ky: X; en: Y"). Do not repeat what the glossary already covers. Do not include private persons' contact details. Prefer recurring, event-independent terminology over one-off words. Never use the letter ё.
+Line formats: "Name" | "heard = written" | "term = KEEP" | "term = ky: X; en: Y".
+Reply with JSON only: {"items":[{"line":"...","why":"short reason in Russian"}]}`;
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'x-api-key': ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+    body: JSON.stringify({ model: ANTHROPIC_MODEL, max_tokens: 4000, system: sys, messages: [{ role: 'user', content: user }] }),
+  });
+  const j = await r.json();
+  const u = j.usage || {}; addUsage('calls', 1); addUsage('ti', u.input_tokens || 0); addUsage('to', u.output_tokens || 0);
+  if (!r.ok) throw new Error(`anthropic ${r.status}: ${j.error?.message || ''}`);
+  const out = firstJson((j.content || []).map(c => c.text || '').join(''));
+  return (out.items || []).filter(x => x && typeof x.line === 'string' && x.line.trim()).slice(0, 30)
+    .map(x => ({ line: x.line.replace(/ё/g, 'е').replace(/Ё/g, 'Е').trim().slice(0, 300), why: String(x.why || '').slice(0, 200) }));
 }
 
 // ---------- audience: unique devices per Bishkek day, peak concurrency ----------
@@ -401,6 +458,7 @@ function sonioxAsr(withContext) {
       language_hints: hints, enable_language_identification: true, enable_endpoint_detection: true };
     const terms = glossaryTerms();
     if (withContext && terms.length) cfg.context = { terms };
+    a.glHash = glHash(asrGlossary());
     ws.send(JSON.stringify(cfg));
     a.status = 'listening';
     for (const p of pending) ws.send(p); pending = [];
@@ -453,7 +511,8 @@ function elevenAsr() {
   const multi = state.srcHint === 'auto' && ELEVENLABS_MODEL !== 'scribe_v2_realtime' && !elevenNoMulti;
   if (multi) q.set('multilang_mode', 'true');
   a.multi = multi;
-  for (const t of glossaryTerms().filter(t => t.length <= 20).slice(0, 50)) q.append('keyterms', t);   // realtime keyterms: up to 50, 20 chars each
+  for (const t of asrTerms()) q.append('keyterms', t);   // realtime keyterms: up to 50, 20 chars each
+  a.glHash = glHash(asrGlossary());
   const ws = new WebSocket('wss://api.elevenlabs.io/v1/speech-to-text/realtime?' + q, { headers: { 'xi-api-key': ELEVENLABS_API_KEY } });
   let pending = [];
   const sendAudio = buf => {

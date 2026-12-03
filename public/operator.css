@@ -135,3 +135,19 @@ textarea{resize:vertical;margin-top:10px;line-height:1.4}
 body[data-profile=un]{--bg:#06192C;--card:#0C2640;--card2:#12304F;--ink:#F3F7FA;--mute:#A7B8CA;--line:#1E3A57;--lime:#009EDB;--orange:#5CC1EE;--red:#0077B6;--green:#00A6A6}
 body[data-profile=un] .bar{background:rgba(6,25,44,.92)}
 .event{font-weight:700;font-size:15px;white-space:nowrap}
+
+/* glossary card */
+.gl h3{font-size:14px;margin:16px 0 0;color:var(--mute);font-weight:600}
+.gl-status{font-size:14px;line-height:1.45;padding:10px 12px;border-radius:10px;background:var(--card2);margin-top:8px}
+.gl-status.ok b{color:var(--lime)}
+.gl-status.warn{background:rgba(246,134,35,.14)}
+.gl-status.warn b{color:var(--orange)}
+.gl-btns{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.gl-btns select{width:auto;min-height:36px;padding:4px 8px}
+.gl-btns a{color:var(--mute);font-size:14px}
+#glText{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;min-height:320px}
+#glSug{margin-top:12px;padding:12px;border-radius:10px;background:var(--card2)}
+#glSug label{display:flex;gap:10px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+#glSug label input{width:auto;min-height:0;margin-top:3px}
+#glSug code{font-size:13px}
+#glSug small{display:block;color:var(--mute)}

@@ -6,7 +6,7 @@
 <title>Пульт · ololo live</title>
 <link rel="icon" href="/brand/mark.png">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap&subset=cyrillic,cyrillic-ext" rel="stylesheet">
-<link rel="stylesheet" href="/operator.css?v=14">
+<link rel="stylesheet" href="/operator.css?v=15">
 </head>
 <body>
 <header class="bar">
@@ -81,10 +81,28 @@
       </select>
     </section>
 
-    <section class="card">
-      <h2>Глоссарий этого эфира</h2>
+    <section class="card gl">
+      <h2>Словарь</h2>
+      <div class="gl-status" id="glStatus">Загружаю…</div>
+      <div class="gl-btns">
+        <button id="glOpen" type="button" class="btn sm sec">Постоянный словарь</button>
+        <button id="glSuggest" type="button" class="btn sm sec">Новые слова из эфира</button>
+        <button id="glRestart" type="button" class="btn sm take" hidden>Перезапустить распознавание</button>
+      </div>
+      <div id="glPanel" hidden>
+        <textarea id="glText" rows="18" spellcheck="false"></textarea>
+        <div class="gl-btns">
+          <button id="glSave" type="button" class="btn sm go">Сохранить</button>
+          <select id="glHist"><option value="">Вернуть версию…</option></select>
+          <a id="glDl" href="#">Скачать</a>
+          <span id="glMsg" class="hint"></span>
+        </div>
+        <p class="hint">Хранится на сервере переводчика, переживает перезапуски. Перевод берет изменения сразу, распознавание после перезапуска. Каждое сохранение оставляет копию прошлой версии</p>
+      </div>
+      <div id="glSug" hidden></div>
+      <h3>Добавки этого эфира</h3>
       <textarea id="gloss" rows="4" placeholder="Имя Фамилия&#10;как слышится = как писать&#10;термин = KEEP"></textarea>
-      <p class="hint">Добавки к постоянному словарю: имена спикеров, названия. Постоянный словарь — в glossary.txt</p>
+      <p class="hint">Имена спикеров и участников. Хранятся на сервере, в публичный код не попадают. Эти строки идут первыми в подсказки распознаванию</p>
     </section>
 
     <section class="card aud">
@@ -142,6 +160,6 @@
     </section>
   </aside>
 </div>
-<script src="/operator.js?v=15"></script>
+<script src="/operator.js?v=16"></script>
 </body>
 </html>
