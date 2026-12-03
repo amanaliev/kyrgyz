@@ -207,9 +207,10 @@ $('clear').addEventListener('click', () => {   // two clicks within 3 s instead 
 document.querySelectorAll('.dl a').forEach(el => el.addEventListener('click', e => { e.preventDefault(); location.href = '/transcript?lang=' + el.dataset.lang + '&key=' + encodeURIComponent(key()); }));
 $('profile').addEventListener('change', () => { sendConfig(); setTimeout(() => location.reload(), 400); });
 for (const id of ['srcHint', 'engine', 'dev']) {
-  $(id).value = store.get(id, $(id).value) || $(id).value;
+  const sk = id === 'engine' ? 'engine_v2' : id;   // v2: earlier saved Soniox choices are ignored, ElevenLabs is the default
+  $(id).value = store.get(sk, $(id).value) || $(id).value;
   $(id).addEventListener('change', () => {
-    store.set(id, $(id).value); sendConfig();
+    store.set(sk, $(id).value); sendConfig();
     if (running && id !== 'dev') sendJSON({ type: 'start', force: true });
     if (running && id === 'dev') { stop(); start(); }
   });
