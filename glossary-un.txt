@@ -47,6 +47,35 @@ UN House = KEEP
 Дом ООН = en: UN House; ky: БУУ үйү
 Министерство экономики и коммерции = en: Ministry of Economy and Commerce; ky: Экономика жана коммерция министрлиги
 
+## Консультация 4 декабря: формат и три направления
+Мировое кафе = en: World Café; ky: Дүйнөлүк кафе
+хост стола = en: table host; ky: столдун хосту
+редактор стола = en: table editor; ky: столдун редактору
+легкий форсайт = en: light foresight; ky: жеңил форсайт
+сигналы перемен = en: signals of change; ky: өзгөрүүлөрдүн белгилери
+силы перемен = en: forces of change; ky: өзгөрүү күчтөрү
+базовый сценарий = en: baseline; ky: базалык сценарий
+желаемое будущее = en: desired future; ky: каалаган келечек
+интервенции = en: interventions; ky: интервенциялар
+Инклюзивное, устойчивое и климатически устойчивое экономическое развитие = en: Inclusive, Sustainable and Climate-Resilient Economic Development; ky: Инклюзивдүү, туруктуу жана климатка туруктуу экономикалык өнүгүү
+Человеческий капитал и благополучие на протяжении всей жизни = en: Human Capital and Well-being Across the Life Course; ky: Адам капиталы жана өмүр бою бакубаттуулук
+Управление и институты = en: Governance and Institutions; ky: Башкаруу жана институттар
+UNRCO = KEEP
+стратегический семинар по приоритизации = en: Strategic Prioritization Workshop; ky: стратегиялык артыкчылыктарды аныктоо семинары
+оценка рамочной программы = en: Cooperation Framework evaluation; ky: алкактык программаны баалоо
+ускорение ЦУР = en: SDG acceleration; ky: ТӨМдү тездетүү
+сквозные вопросы = en: cross-cutting issues; ky: кесилишкен маселелер
+Правительство = en: Government; ky: Өкмөт
+Общественный фонд = en: Public Foundation; ky: Коомдук фонд
+Общественное объединение = en: Public Association; ky: Коомдук бирикме
+люди с инвалидностью = en: persons with disabilities; ky: ден соолугунун мүмкүнчүлүгү чектелген адамдар
+сурдоперевод = en: sign-language interpretation; ky: жаңсоо тилине котормо
+миростроительство = en: peacebuilding; ky: тынчтыкты бекемдөө
+насильственный экстремизм = en: violent extremism; ky: зордук-зомбулук экстремизм
+ММСП = en: MSMEs
+доступ к правосудию = en: access to justice; ky: адилеттикке жетүү
+Шербек = en: Sherbek
+
 ## Агентства ООН
 UNICEF = KEEP
 ЮНИСЕФ = en: UNICEF; ky: ЮНИСЕФ

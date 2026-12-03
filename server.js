@@ -453,7 +453,7 @@ function elevenAsr() {
   const multi = state.srcHint === 'auto' && ELEVENLABS_MODEL !== 'scribe_v2_realtime' && !elevenNoMulti;
   if (multi) q.set('multilang_mode', 'true');
   a.multi = multi;
-  for (const t of glossaryTerms().slice(0, 50)) q.append('keyterms', t);
+  for (const t of glossaryTerms().filter(t => t.length <= 20).slice(0, 50)) q.append('keyterms', t);   // realtime keyterms: up to 50, 20 chars each
   const ws = new WebSocket('wss://api.elevenlabs.io/v1/speech-to-text/realtime?' + q, { headers: { 'xi-api-key': ELEVENLABS_API_KEY } });
   let pending = [];
   const sendAudio = buf => {
