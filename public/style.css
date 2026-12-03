@@ -122,3 +122,12 @@ body.screen .event{font-size:24px}
 @media(prefers-reduced-motion:reduce){.tri .vx{transition:none}.tri.flow .e-in{animation:none}}
 @media(max-width:600px){header .tri{margin:4px auto 0}}
 body[data-profile=un] .tri .vx[data-pos=t]{color:#04121F}
+
+/* embed=1: inside un.ololo.city on a phone */
+body.embed header{position:relative;justify-content:center;padding:6px 10px 4px;border-bottom:0}
+body.embed #logo,body.embed .event{display:none}
+body.embed .live{position:absolute;left:12px;top:10px;margin:0;font-size:12px}
+body.embed header .tri{margin:0 auto}
+body.embed #top{flex-basis:34%}
+body.embed footer{font-size:11px;padding:4px 10px}
+body.embed #liveTxt{display:none}

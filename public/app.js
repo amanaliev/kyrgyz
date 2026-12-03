@@ -5,6 +5,8 @@ const EMPTY = { ky: 'Спикер сүйлөгөндө котормо ушул �
 const isOp = document.body.classList.contains('operator');
 const isScreen = location.hash === '#screen';
 document.body.classList.toggle('screen', isScreen);
+// embed=1: shown inside another site (un.ololo.city), no big header brand, just the language triangle and the text
+document.body.classList.toggle('embed', new URLSearchParams(location.search).get('embed') === '1');
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = { get(k, d) { try { return localStorage.getItem(k) ?? d } catch { return d } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} } };
