@@ -2,6 +2,9 @@
 (() => {
 const LBL = { ky: 'Кыргызча', ru: 'Русский', en: 'English' };
 const EMPTY = { ky: 'Спикер сүйлөгөндө котормо ушул жерде чыгат', ru: 'Перевод появится здесь, когда спикер начнет говорить', en: 'Translation appears here when the speaker starts' };
+// Viewer captions in the language the person reads
+const ORIG = { ky: 'Сахнада · оригинал', ru: 'Со сцены · оригинал', en: 'On stage · original' };
+const FOOT = { ky: 'AI-котормо · каталар болушу мүмкүн', ru: 'Перевод ИИ · возможны неточности', en: 'AI translation · may contain errors' };
 const isOp = document.body.classList.contains('operator');
 const isScreen = location.hash === '#screen';
 document.body.classList.toggle('screen', isScreen);
@@ -31,7 +34,9 @@ function setTgt(l) {
   tgt = l; store.set('tgt', l);
   document.querySelectorAll('.chip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.l === l)));
   drawTri();
-  $('botLbl').textContent = LBL[l]; render(true);
+  $('botLbl').textContent = LBL[l];
+  if (!isOp) { if ($('topLbl')) $('topLbl').textContent = ORIG[l]; if ($('foot')) $('foot').textContent = FOOT[l]; }
+  render(true);
 }
 document.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => setTgt(b.dataset.l)));
 document.querySelectorAll('#tri .vx').forEach(b => b.addEventListener('click', () => { if (b.dataset.l !== tgt) setTgt(b.dataset.l); }));
