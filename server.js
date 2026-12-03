@@ -154,7 +154,7 @@ const state = {
   glossary: '',
   profile: 'un',
   srcHint: 'auto',
-  engine: SONIOX_API_KEY ? 'soniox' : 'elevenlabs',
+  engine: ELEVENLABS_API_KEY ? 'elevenlabs' : 'soniox',   // ElevenLabs first: it hears Kyrgyz, Soniox does not
 };
 const PROFILE_FILE = path.join(DATA, 'profile.json');
 try { const pf = JSON.parse(fs.readFileSync(PROFILE_FILE, 'utf8')); if (PROFILES[pf.profile]) state.profile = pf.profile; } catch { if (PROFILES[process.env.PROFILE]) state.profile = process.env.PROFILE; }
@@ -442,12 +442,17 @@ function sonioxAsr(withContext) {
   return a;
 }
 
+let elevenNoMulti = false;
 function elevenAsr() {
   const a = { status: 'connecting', closed: false, engine: 'elevenlabs' };
   if (!ELEVENLABS_API_KEY) { a.status = 'no ELEVENLABS_API_KEY'; a.audio = () => {}; a.close = () => {}; return a; }
   const q = new URLSearchParams({ model_id: ELEVENLABS_MODEL, audio_format: 'pcm_16000', commit_strategy: 'vad', include_language_detection: 'true' });
-  if (state.srcHint === 'auto') { if (ELEVENLABS_MODEL !== 'scribe_v2_realtime') q.set('multilang_mode', 'true'); }
-  else { q.set('language_code', state.srcHint); for (const l of ['ky', 'ru', 'en']) if (l !== state.srcHint) q.append('secondary_languages', l); }
+  // Only three languages are ever recognised: Kyrgyz, Russian, English. Auto = Kyrgyz main + the other two
+  const main = state.srcHint === 'auto' ? 'ky' : state.srcHint;
+  q.set('language_code', main); for (const l of ['ky', 'ru', 'en']) if (l !== main) q.append('secondary_languages', l);
+  const multi = state.srcHint === 'auto' && ELEVENLABS_MODEL !== 'scribe_v2_realtime' && !elevenNoMulti;
+  if (multi) q.set('multilang_mode', 'true');
+  a.multi = multi;
   for (const t of glossaryTerms().slice(0, 50)) q.append('keyterms', t);
   const ws = new WebSocket('wss://api.elevenlabs.io/v1/speech-to-text/realtime?' + q, { headers: { 'xi-api-key': ELEVENLABS_API_KEY } });
   let pending = [];
@@ -459,8 +464,16 @@ function elevenAsr() {
   ws.on('message', raw => {
     let r; try { r = JSON.parse(raw.toString()); } catch { return; }
     if (r.message_type === 'partial_transcript') setPartial(r.text || '');
-    else if (r.message_type === 'committed_transcript') { setPartial(''); commitSegment(r.text || '', state.srcHint === 'auto' ? '' : state.srcHint); }
-    else if (r.error) { a.status = r.message_type + ': ' + r.error; console.error('elevenlabs', r.message_type, r.error); }
+    else if (r.message_type === 'committed_transcript') {
+      setPartial('');
+      const lc = String(r.language_code || r.language || '').slice(0, 2);
+      commitSegment(r.text || '', ['ky', 'ru', 'en'].includes(lc) ? lc : state.srcHint === 'auto' ? '' : state.srcHint);
+    }
+    else if (r.error) {
+      a.status = r.message_type + ': ' + r.error; console.error('elevenlabs', r.message_type, r.error);
+      // if multilingual mode with a fixed language set is refused, reconnect without it (language set stays)
+      if (a.multi && /param|invalid|multilang|language|reject/i.test(r.message_type + ' ' + r.error)) { elevenNoMulti = true; ev('elevenlabs: multilang off', r.error); }
+    }
   });
   ws.on('close', code => { if (!a.closed) { a.status = 'closed ' + code; asrDropped(a, 'elevenlabs closed ' + code); } });
   ws.on('error', e => { a.status = 'error ' + e.message; });

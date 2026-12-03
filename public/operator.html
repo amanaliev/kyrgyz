@@ -66,15 +66,15 @@
       <p class="hint">После смены перезагрузите страницы зрителей и экран сцены</p>
       <label for="dev">Источник звука</label>
       <select id="dev"><option value="">По умолчанию</option></select>
-      <p class="hint">Лучше всего — линейный выход с пульта звукорежиссера. Для кыргызских спикеров выбирайте ElevenLabs</p>
+      <p class="hint">Лучше всего — линейный выход с пульта звукорежиссера. По умолчанию ElevenLabs: слышит кыргызский. Распознаются только три языка: кыргызский, русский, английский</p>
       <label for="engine">Движок</label>
       <select id="engine">
-        <option value="soniox">Soniox · русский + английский</option>
-        <option value="elevenlabs">ElevenLabs · кыргызский + ru + en</option>
+        <option value="elevenlabs">ElevenLabs · кыргызский + ru + en (основной)</option>
+        <option value="soniox">Soniox · только русский + английский</option>
       </select>
       <label for="srcHint">Язык спикера</label>
       <select id="srcHint">
-        <option value="auto">Определять автоматически</option>
+        <option value="auto">Авто: кыргызский, русский, английский</option>
         <option value="ru">Русский</option>
         <option value="en">Английский</option>
         <option value="ky">Кыргызский</option>
